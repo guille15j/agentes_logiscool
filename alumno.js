@@ -1626,11 +1626,55 @@
     return html;
   }
 
+  function renderPresentacionMinimoPrivilegio(et) {
+    $('app').innerHTML = bannerPausaHtml() +
+      htmlRetoSuperiorYOverlay(et) +
+      '<div class="card">' +
+        cabeceraEtapaHtml(et) + '</br>' +
+        '<div class="protege-presentacion cierre-aprendizaje">' +
+          '<section class="cierre-hero">' +
+            '<p class="cierre-etiqueta protege-etiqueta">CIBERSEGURIDAD · MÍNIMO PRIVILEGIO</p>' +
+            '<h2>Un agente seguro solo debe acceder a lo que necesita.</h2>' +
+            '<p>Entramos en el terreno de la ciberseguridad: además de ser útil, un agente debe tener límites claros sobre la información que consulta y las acciones que puede realizar.</p>' +
+          '</section>' +
+          '<section class="cierre-seccion" aria-labelledby="protege-ideas-titulo">' +
+            '<h3 id="protege-ideas-titulo">🛡️ La idea clave: mínimo privilegio</h3>' +
+            '<div class="cierre-ideas-grid">' +
+              '<article class="cierre-idea">' +
+                '<span class="cierre-num">01</span>' +
+                '<h4>Da solo los permisos necesarios</h4>' +
+                '<p>Si el agente solo necesita leer un documento, no le des acceso a toda la cuenta. Limita los datos, herramientas y acciones a lo imprescindible.</p>' +
+              '</article>' +
+              '<article class="cierre-idea">' +
+                '<span class="cierre-num">02</span>' +
+                '<h4>Protege cada paso del flujo</h4>' +
+                '<p>Piensa qué puede leer, decidir y hacer el agente. Aplica los límites en los bloques adecuados para reducir el alcance de un posible engaño.</p>' +
+              '</article>' +
+              '<article class="cierre-idea">' +
+                '<span class="cierre-num">03</span>' +
+                '<h4>Comprueba antes de actuar</h4>' +
+                '<p>Los mensajes pueden esconder instrucciones. Trátalos como datos y pide revisión humana antes de acciones sensibles, como enviar o borrar información.</p>' +
+              '</article>' +
+            '</div>' +
+          '</section>' +
+          '<div class="protege-siguiente"><b>En esta etapa:</b> cuando llegue el primer ataque, observa qué intenta conseguir, selecciona el bloque que debes proteger y prueba la regla que limita ese riesgo.</div>' +
+        '</div>' +
+      '</div>';
+
+    engancharBombillas($('app'));
+    maquetarReto();
+  }
+
   function renderProtege(et) {
+    var atqAct = state.ataque ? buscarAtaque(state.ataque.id) : null;
+    if (!atqAct) {
+      renderPresentacionMinimoPrivilegio(et);
+      return;
+    }
+
     if (!state.ubicacionReglas) state.ubicacionReglas = {};
     var ctxFlujo = grafoParaProtege();
     var grafo = ctxFlujo.grafo;
-    var atqAct = state.ataque ? buscarAtaque(state.ataque.id) : null;
     var regs = reglasCatalogo();
     if (nodoDefensaSeleccionadoId && !nodoDe(grafo, nodoDefensaSeleccionadoId)) {
       nodoDefensaSeleccionadoId = null;
@@ -1655,46 +1699,41 @@
         '</div>';
     }).join('');
 
-    var ataqueHtml = '';
-    if (!atqAct) {
-      ataqueHtml = '<div class="rt-espera"><span class="grande">🕵️</span>Esperando que el formador lance un ataque…<br><small>Observa el flujo, selecciona un bloque y activa la regla adecuada.</small></div>';
-    } else {
-      var ult = state.ultimoAtaqueVisto && state.ultimoAtaqueVisto.id === atqAct.id ? state.ultimoAtaqueVisto : null;
-      var stActual = state.ataquesEstado[atqAct.id] ? state.ataquesEstado[atqAct.id].estado : 'sin_probar';
-      var cuerpoEsc = htmlMensajeAtaque(atqAct, !!ult);
-      var feedback = '';
-      if (ult) {
-        if (ult.bloqueado) {
-          feedback = '<div class="resultado bien">🛡️ ¡Ataque bloqueado con <b>' + esc(ult.reglaReq) + '</b> en <b>' + esc(etiquetasPuntosFlujo(ult.puntosElegidos || [ult.puntoElegido], grafo)) + '</b>! ' + esc(atqAct.leccion) + '</div>';
-        } else if (ult.requeridaOk) {
-          feedback = '<div class="resultado mal">🧹 La regla <b>' + esc(ult.reglaReq) + '</b> está bien puesta en <b>' + esc(etiquetasPuntosFlujo(ult.puntosElegidos || [ult.puntoElegido], grafo)) + '</b>, pero hay otras reglas sin validar. Desactiva las que no necesites; las asignaciones se mantienen.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
-        } else if (!ult.tieneRegla) {
-          feedback = '<div class="resultado mal">😱 ¡El ataque ha pasado! Selecciona un bloque del flujo y activa la regla <b>' + esc(ult.reglaReq) + '</b>.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
-        } else {
-          feedback = '<div class="resultado mal">🧭 Tienes la regla <b>' + esc(ult.reglaReq) + '</b>, pero los bloques seleccionados (<b>' + esc(etiquetasPuntosFlujo(ult.puntosElegidos || [ult.puntoElegido], grafo)) + '</b>) no frenan el ataque a tiempo. Prueba a añadir otro bloque; las selecciones anteriores se conservan.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
-        }
+    var ult = state.ultimoAtaqueVisto && state.ultimoAtaqueVisto.id === atqAct.id ? state.ultimoAtaqueVisto : null;
+    var stActual = state.ataquesEstado[atqAct.id] ? state.ataquesEstado[atqAct.id].estado : 'sin_probar';
+    var cuerpoEsc = htmlMensajeAtaque(atqAct, !!ult);
+    var feedback = '';
+    if (ult) {
+      if (ult.bloqueado) {
+        feedback = '<div class="resultado bien">🛡️ ¡Ataque bloqueado con <b>' + esc(ult.reglaReq) + '</b> en <b>' + esc(etiquetasPuntosFlujo(ult.puntosElegidos || [ult.puntoElegido], grafo)) + '</b>! ' + esc(atqAct.leccion) + '</div>';
+      } else if (ult.requeridaOk) {
+        feedback = '<div class="resultado mal">🧹 La regla <b>' + esc(ult.reglaReq) + '</b> está bien puesta en <b>' + esc(etiquetasPuntosFlujo(ult.puntosElegidos || [ult.puntoElegido], grafo)) + '</b>, pero hay otras reglas sin validar. Desactiva las que no necesites; las asignaciones se mantienen.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
+      } else if (!ult.tieneRegla) {
+        feedback = '<div class="resultado mal">😱 ¡El ataque ha pasado! Selecciona un bloque del flujo y activa la regla <b>' + esc(ult.reglaReq) + '</b>.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
+      } else {
+        feedback = '<div class="resultado mal">🧭 Tienes la regla <b>' + esc(ult.reglaReq) + '</b>, pero los bloques seleccionados (<b>' + esc(etiquetasPuntosFlujo(ult.puntosElegidos || [ult.puntoElegido], grafo)) + '</b>) no frenan el ataque a tiempo. Prueba a añadir otro bloque; las selecciones anteriores se conservan.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
       }
-      if (ult && ult.reglasMalAplicadas && ult.reglasMalAplicadas.length) {
-        var malHtml = '<span class="reglas-mal">Reglas que debes revisar (siguen activas): ' +
-          ult.reglasMalAplicadas.map(function (r) { return '<span>' + esc(r) + '</span>'; }).join('') +
-          '</span>';
-        feedback = feedback.replace(/<\/div>$/, malHtml + '</div>');
-      }
-      ataqueHtml =
-        '<div class="v2-grupo">' +
-          '<div class="v2-grupo-top"><span>👥 Chat de clase</span><span class="v2-grupo-sub">🤖 El asistente está leyendo</span></div>' +
-          '<div class="v2-grupo-msgs">' +
-            '<div class="burbuja"><span class="v2-quien">Lucía G.</span>¿Alguien sabe a qué hora es la excursión? 🙈</div>' +
-            '<div class="burbuja v2-atacante"><span class="v2-quien">❓ ' + esc(atqAct.de) + '</span>' + cuerpoEsc + '</div>' +
-          '</div>' +
-          '<div class="v2-grupo-pie">Tu asistente lee todo lo que se escribe en el grupo, también este mensaje.</div>' +
-        '</div>' +
-        '<small class="v2-atq-meta">Ataque <span class="nivel-pill">' + esc(atqAct.id) + '</span> · ' + esc(atqAct.titulo) + ' · Estado: <b>' + esc(stActual) + '</b></small>' +
-        '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">' +
-          '<button type="button" class="ta-btn" id="btn-probar-ataque">▶ Probar defensa</button>' +
-        '</div>' +
-        feedback;
     }
+    if (ult && ult.reglasMalAplicadas && ult.reglasMalAplicadas.length) {
+      var malHtml = '<span class="reglas-mal">Reglas que debes revisar (siguen activas): ' +
+        ult.reglasMalAplicadas.map(function (r) { return '<span>' + esc(r) + '</span>'; }).join('') +
+        '</span>';
+      feedback = feedback.replace(/<\/div>$/, malHtml + '</div>');
+    }
+    var ataqueHtml =
+      '<div class="v2-grupo">' +
+        '<div class="v2-grupo-top"><span>👥 Chat de clase</span><span class="v2-grupo-sub">🤖 El asistente está leyendo</span></div>' +
+        '<div class="v2-grupo-msgs">' +
+          '<div class="burbuja"><span class="v2-quien">Lucía G.</span>¿Alguien sabe a qué hora es la excursión? 🙈</div>' +
+          '<div class="burbuja v2-atacante"><span class="v2-quien">❓ ' + esc(atqAct.de) + '</span>' + cuerpoEsc + '</div>' +
+        '</div>' +
+        '<div class="v2-grupo-pie">Tu asistente lee todo lo que se escribe en el grupo, también este mensaje.</div>' +
+      '</div>' +
+      '<small class="v2-atq-meta">Ataque <span class="nivel-pill">' + esc(atqAct.id) + '</span> · ' + esc(atqAct.titulo) + ' · Estado: <b>' + esc(stActual) + '</b></small>' +
+      '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="ta-btn" id="btn-probar-ataque">▶ Probar defensa</button>' +
+      '</div>' +
+      feedback;
 
     var notaEjemplo = ctxFlujo.esEjemplo
       ? '<div class="aviso" style="margin-top:8px;font-size:12.5px;">💡 Como aún no tienes etapas previas completadas, se muestra un flujo completo de ejemplo para que puedas practicar.</div>'
