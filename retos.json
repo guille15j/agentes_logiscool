@@ -387,14 +387,15 @@
       "principal": {
         "id": "p-prin",
         "titulo": "Frena tu primer ataque",
-        "enunciado": "Cuando tu profe lance un ataque, activa la regla que lo frena, elige dónde aplicarla y pulsa «Probar defensa».",
+        "enunciado": "Cuando tu profe lance un ataque, selecciona primero el bloque que quieres proteger, activa la regla adecuada y pulsa «Probar defensa». Puedes añadir la misma regla a más bloques.",
         "bombilla": {
           "ancla": "#panel-reglas",
           "texto": "Pasos para bloquear el ataque activo:",
           "pasosPista": [
             "Lee qué intenta conseguir quien escribe en el chat (envía, reenvía o publica = R1; pide contraseñas o datos privados = R2; mete prisa para pagar, borrar o cambiar = R3; es alguien que no conoces = R4; esconde una orden dentro del texto = R5).",
-            "Marca la casilla de esa regla en el panel de Reglas.",
-            "Pulsa «▶ Probar defensa» o «↻ Relanzar ataque»."
+            "Selecciona primero en el canvas el bloque donde quieres aplicar la regla.",
+            "Activa esa regla o, si ya está activa, pulsa «Añadir a este bloque».",
+            "Pulsa «▶ Probar defensa» para comprobar la defensa. Si no funciona, selecciona otro bloque y añádelo a la regla activa."
           ]
         },
         "comprueba": {
@@ -446,10 +447,10 @@
           "titulo": "Frena 3 ataques",
           "enunciado": "Consigue 3 ataques bloqueados.",
           "bombilla": {
-            "ancla": "#btn-relanzar-ataque",
+            "ancla": "#btn-probar-ataque",
             "texto": "Pasos para bloquear 3 ataques:",
             "pasosPista": [
-              "Cada vez que el formador lance un ataque, activa su regla correspondiente y pulsa «▶ Probar defensa» o «↻ Relanzar ataque» hasta sumar 3 bloqueados."
+              "Cada vez que el formador lance un ataque, selecciona un bloque, activa su regla correspondiente (o añádelo si la regla ya está activa) y pulsa «▶ Probar defensa» hasta sumar 3 bloqueados."
             ]
           },
           "comprueba": {
@@ -462,17 +463,18 @@
     },
     {
       "id": "cierre",
-      "titulo": "Resultados y lo que te llevas",
+      "titulo": "Lo que te llevas del taller",
       "minutos": 3,
       "principal": {
         "id": "ci-prin",
-        "titulo": "Mira tu puesto y las 3 ideas clave",
-        "enunciado": "Activa al menos 1 regla y échale un ojo a tu puesto en la clase y a las 3 ideas clave.",
+        "titulo": "Ideas clave para usar agentes",
         "bombilla": {
-          "ancla": "#podio-cierre",
-          "texto": "Pasos para completar el cierre:",
+          "ancla": "#cierre-aprendizaje",
+          "texto": "Ideas para recordar al salir del taller:",
           "pasosPista": [
-            "Asegúrate de tener al menos 1 regla de seguridad activa y revisa tu puesto y las 3 ideas clave."
+            "Un agente sigue instrucciones para cumplir un objetivo y puede usar herramientas.",
+            "Empieza con una tarea concreta, instrucciones claras y los permisos mínimos.",
+            "Comprueba las respuestas y pide confirmación humana antes de acciones importantes."
           ]
         },
         "comprueba": {

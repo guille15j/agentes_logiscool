@@ -23,6 +23,7 @@
   var state = {
     codigo: 'AGENTE1',
     etapaIdx: 0,
+    etapaInicioTs: Date.now(),
     estado: 'abierta',
     ataque: null,
     destacadoId: '',
@@ -59,6 +60,23 @@
   function esEtapa4() {
     var et = state.etapas[state.etapaIdx];
     return (et && et.id === 'protege') || state.etapaIdx === 3;
+  }
+
+  async function cambiarEtapaA(nuevoIdx) {
+    var idx = Number(nuevoIdx);
+    if (isNaN(idx) || idx < 0 || idx >= state.etapas.length) return;
+    if (idx === state.etapaIdx) {
+      mostrarToast('Ya estás en la Etapa ' + (idx + 1));
+      return;
+    }
+    var ahora = Date.now();
+    state.etapaIdx = idx;
+    state.etapaInicioTs = ahora;
+    if (!esEtapa4()) state.ataque = null;
+    render();
+    await enviarAccionProfesor('set_etapa', { etapaIdx: idx, etapaInicioTs: ahora });
+    if (!esEtapa4()) await enviarAccionProfesor('lanzar_ataque', { ataque: null });
+    mostrarToast('Etapa ' + (idx + 1) + ' activada para la clase');
   }
 
   async function cargarConfigYBanco() {
@@ -112,7 +130,13 @@
 
   function aplicarEstadoProfesor(d) {
     if (d.sesion) {
+      var cambioEtapaBackend = (typeof d.sesion.etapaIdx === 'number' && d.sesion.etapaIdx !== state.etapaIdx);
       if (typeof d.sesion.etapaIdx === 'number') state.etapaIdx = d.sesion.etapaIdx;
+      if (typeof d.sesion.etapaInicioTs === 'number') {
+        state.etapaInicioTs = d.sesion.etapaInicioTs;
+      } else if (cambioEtapaBackend || !state.etapaInicioTs) {
+        state.etapaInicioTs = Date.now();
+      }
       var btnSigA = $('btn-siguiente-etapa');
       if (btnSigA) btnSigA.disabled = (state.etapaIdx >= state.etapas.length - 1);
       if (d.sesion.estado) state.estado = d.sesion.estado;
@@ -284,25 +308,14 @@
   $('etapas-barra').addEventListener('click', async function (ev) {
     var btn = ev.target.closest('[data-etapa-idx]');
     if (!btn) return;
-    var idx = Number(btn.dataset.etapaIdx);
-    state.etapaIdx = idx;
-    if (!esEtapa4()) state.ataque = null;
-    render();
-    await enviarAccionProfesor('set_etapa', { etapaIdx: idx });
-    if (!esEtapa4()) await enviarAccionProfesor('lanzar_ataque', { ataque: null });
-    mostrarToast('Etapa ' + (idx + 1) + ' activada para la clase');
+    await cambiarEtapaA(Number(btn.dataset.etapaIdx));
   });
 
   var btnSig = $('btn-siguiente-etapa');
   if (btnSig) btnSig.addEventListener('click', async function () {
     var next = Math.min(state.etapas.length - 1, state.etapaIdx + 1);
     if (next === state.etapaIdx) { mostrarToast('Ya estás en la última etapa'); return; }
-    state.etapaIdx = next;
-    if (!esEtapa4()) state.ataque = null;
-    render();
-    await enviarAccionProfesor('set_etapa', { etapaIdx: next });
-    if (!esEtapa4()) await enviarAccionProfesor('lanzar_ataque', { ataque: null });
-    mostrarToast('Etapa ' + (next + 1) + ' activada para la clase');
+    await cambiarEtapaA(next);
   });
 
   $('btn-pausar').addEventListener('click', async function () {
@@ -322,11 +335,12 @@
   $('btn-reiniciar-sesion').addEventListener('click', async function () {
     if (!confirm('¿Reiniciar etapa, ataque activo y destacado de la sesión ' + state.codigo + '?')) return;
     state.etapaIdx = 0;
+    state.etapaInicioTs = Date.now();
     state.estado = 'abierta';
     state.ataque = null;
     state.destacadoId = '';
     render();
-    await enviarAccionProfesor('reiniciar_sesion');
+    await enviarAccionProfesor('reiniciar_sesion', { etapaInicioTs: state.etapaInicioTs });
     mostrarToast('Sesión reiniciada');
   });
 

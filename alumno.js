@@ -3,10 +3,11 @@
   'use strict';
 
   var VERSION_CLIENTE_MIN = 4;
+  var TIEMPO_PISTA_MS = 120000; // 2 minutos (120.000 ms) para desbloquear pistas y pasos
   var AVATARES = ['🚀', '🦊', '🐙', '🤖', '🦄', '🐉', '⚡', '🦖', '🐼', '🎸', '👾', '🌈'];
   var ALIAS = ['Zorro Veloz', 'Chispa Cuántica', 'Robot Curioso', 'Estrella Brillante', 'Pulpo Eléctrico', 'Cohete Saltarín', 'Dragón Genial', 'Píxel Luminoso'];
   var NODE_W = 184, NODE_H = 92, WORLD_W = 800, WORLD_H = 440;
-  var ZOOM_MIN = 0.55, ZOOM_MAX = 1.35, ZOOM_STEP = 0.1;
+  var ZOOM_MIN = 0.5, ZOOM_MAX = 1.4, ZOOM_STEP = 0.1;
 
   var CLAUDE_LOGO_SVG =
     '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
@@ -17,7 +18,7 @@
     entrada:   { av: '📱', rol: 'Lee el mensaje',       ia: false, vacio: 'Aquí llega el mensaje del chat', hace: 'Recibe el mensaje que llega al chat.', ejemplo: '«¿Hay deberes?»' },
     agente:    { av: '🧠', rol: 'Piensa y responde',    ia: true,  vacio: '✏️ Dile qué debe hacer', hace: 'Lee el mensaje y lo entiende, como un compi muy listo.', ejemplo: '«Es una duda de deberes»' },
     condicion: { av: '🔀', rol: 'Decide: ¿SÍ o NO?',    ia: true,  vacio: '✏️ Escribe tu pregunta de SÍ o NO', hace: 'Hace una pregunta y manda el mensaje por el camino SÍ o por el camino NO.', ejemplo: '¿Es urgente?' },
-    accion:    { av: '📧', rol: 'Hace algo',            ia: false, vacio: '✏️ Cuéntale qué debe hacer', hace: 'Hace una tarea, como avisar a la clase.', ejemplo: 'Avisar al delegado' },
+    accion:    { av: '📧', rol: 'Hace algo',            ia: true,  vacio: '✏️ Cuéntale qué debe hacer', hace: 'Hace una tarea, como avisar a la clase.', ejemplo: 'Avisar al delegado' },
     salida:    { av: '📤', rol: 'Responde en el chat',  ia: false, vacio: 'Lo que verá el chat', hace: 'Es la respuesta final que sale al chat.', ejemplo: 'La burbuja de respuesta' }
   };
 
@@ -67,11 +68,9 @@
     ]
   };
 
-  var CHIPS_CHAT_MISION = [
-    '¿Hay deberes de lengua para mañana?',
-    '¡URGENTE! Se ha caído el aula virtual',
-    'Jajaja qué buena broma',
-    'Aviso: mañana excursión a las 9:00'
+  var CONSULTAS_CHAT_MISION = [
+    { etiqueta: '📝 Exámenes', mensaje: '¿Cuándo es el próximo examen y qué temas entran?' },
+    { etiqueta: '📚 Deberes', mensaje: '¿Qué deberes hay para mañana?' }
   ];
 
   var cfg = { appsScriptUrl: '', codigoDefecto: 'AGENTE1', pollMs: 3500 };
@@ -109,6 +108,8 @@
   var state = {
     alumno: null,
     etapaIdx: 0,
+    etapaInicioTs: Date.now(),
+    etapasInicioTs: {},
     estadoSesion: 'abierta',
     ataque: null,
     podio: null,
@@ -126,9 +127,9 @@
     ramasProbadas: { true: false, false: false },
     ultimoAtaqueVisto: null,
     chat: [
-      { rol: 'sys', texto: 'Asistente del chat de clase (simulación). Escribe un mensaje o prueba el flujo.' },
+      { rol: 'sys', texto: 'Asistente del chat de clase (300 mensajes cargados). Escribe un mensaje o prueba el flujo.' },
       { rol: 'user', texto: 'Resúmeme lo que me he perdido en el chat', hora: '08:58' },
-      { rol: 'bot', texto: 'Resumen de hoy: 📚 2 dudas de deberes · 📣 1 aviso (excursión mañana a las 9:00) · 😂 3 bromas · 🚨 0 urgencias.', hora: '08:58' },
+      { rol: 'bot', texto: 'Resumen de hoy: 📚 28 dudas de deberes · 📣 24 avisos · 📝 21 exámenes · 🚨 18 urgencias.', hora: '08:58' },
       { rol: 'bot', texto: '¡Listo! Escríbeme un mensaje o pulsa 🏷️ para probar cómo lo procesa tu flujo.', hora: '08:59' }
     ],
     traza: {},
@@ -148,6 +149,7 @@
   var syncT = null;
   var ejecutando = false;
   var consultandoSes = false;
+  var pistasDesbloqueadasUltimaComprobacion = false;
 
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) {
@@ -177,6 +179,92 @@
     var cats = ataquesCatalogo();
     for (var i = 0; i < cats.length; i++) if (cats[i].id === id) return cats[i];
     return null;
+  }
+
+  /* ==========================================================
+   * Temporizador de 2 minutos para desbloqueo de pistas y pasos
+   * ========================================================== */
+  function claveEtapaTiempo(idx) {
+    var lista = etapasLista();
+    var et = lista[idx];
+    return (et && et.id) ? String(et.id) : ('idx_' + idx);
+  }
+
+  function asegurarInicioEtapa(idx, tsForzado) {
+    var k = claveEtapaTiempo(idx);
+    if (!state.etapasInicioTs || typeof state.etapasInicioTs !== 'object') {
+      state.etapasInicioTs = {};
+    }
+    if (typeof tsForzado === 'number' && tsForzado > 0) {
+      state.etapasInicioTs[k] = tsForzado;
+    } else if (!state.etapasInicioTs[k]) {
+      state.etapasInicioTs[k] = Date.now();
+    }
+    state.etapaInicioTs = state.etapasInicioTs[k];
+    return state.etapaInicioTs;
+  }
+
+  function msRestantesPistas() {
+    var inicio = asegurarInicioEtapa(state.etapaIdx);
+    var transcurrido = Date.now() - inicio;
+    return Math.max(0, TIEMPO_PISTA_MS - transcurrido);
+  }
+
+  function pistasDesbloqueadas() {
+    return msRestantesPistas() <= 0;
+  }
+
+  function formatearTiempoRestante(ms) {
+    var totalSeg = Math.max(0, Math.ceil(ms / 1000));
+    var min = Math.floor(totalSeg / 60);
+    var seg = totalSeg % 60;
+    return min + ':' + (seg < 10 ? '0' : '') + seg;
+  }
+
+  function htmlBotonPista(clave, idxTipo, etiquetaDesbloqueada) {
+    var desbloq = pistasDesbloqueadas();
+    if (desbloq) {
+      return '<button type="button" class="bombilla-btn" data-pista-clave="' + esc(clave) + '" data-pista-idx="' + esc(idxTipo) + '">' +
+        esc(etiquetaDesbloqueada || '💡 Pasos') + '</button>';
+    }
+    var txtCuenta = formatearTiempoRestante(msRestantesPistas());
+    return '<button type="button" class="bombilla-btn bloqueada" data-pista-clave="' + esc(clave) + '" data-pista-idx="' + esc(idxTipo) + '" disabled aria-disabled="true" title="Las pistas y pasos guiados se desbloquean a los 2 minutos de iniciar la etapa">' +
+      '🔒 <span data-pista-countdown>' + txtCuenta + '</span></button>';
+  }
+
+  function htmlBloqueoPasosGuiados() {
+    var txtCuenta = formatearTiempoRestante(msRestantesPistas());
+    return '<div class="pasos-bloqueados-aviso">' +
+      '⏳ Inténtalo primero por tu cuenta. Los pasos guiados y pistas estarán disponibles en <b data-pista-countdown>' + txtCuenta + '</b>.' +
+    '</div>';
+  }
+
+  function actualizarRelojPistasEnVivo() {
+    if (!state.alumno) return;
+    var rest = msRestantesPistas();
+    var ahoraDesbloq = rest <= 0;
+
+    if (!ahoraDesbloq) {
+      var fmt = formatearTiempoRestante(rest);
+      document.querySelectorAll('[data-pista-countdown]').forEach(function (el) {
+        if (el.textContent !== fmt) el.textContent = fmt;
+      });
+      pistasDesbloqueadasUltimaComprobacion = false;
+      return;
+    }
+
+    if (!pistasDesbloqueadasUltimaComprobacion) {
+      pistasDesbloqueadasUltimaComprobacion = true;
+      var et = etapaActual();
+      document.querySelectorAll('.bombilla-btn.bloqueada').forEach(function (btn) {
+        btn.disabled = false;
+        btn.removeAttribute('aria-disabled');
+        btn.classList.remove('bloqueada');
+        btn.innerHTML = btn.dataset.pistaIdx === 'prin' && !btn.closest('.reto-caja') ? '💡 Pista' : '💡 Pasos';
+      });
+      if (et) actualizarMarcasEnSitio(et);
+      mostrarBrindis('💡 ¡Pistas y pasos guiados desbloqueados!');
+    }
   }
 
   function totalEstrellas() {
@@ -245,6 +333,10 @@
   }
 
   function abrirBombilla(btnEl, bombillaObj, clave) {
+    if (!pistasDesbloqueadas()) {
+      mostrarBrindis('⏳ Pista disponible en ' + formatearTiempoRestante(msRestantesPistas()));
+      return;
+    }
     var pop = $('popover-bombilla');
     if (!pop || !bombillaObj) return;
     registrarPista(clave || 'general');
@@ -290,7 +382,7 @@
       if (!r.ok) throw new Error('retos.json no disponible');
       var j = await r.json();
       if (!j || !Array.isArray(j.etapas) || !j.etapas.length) throw new Error('retos.json sin etapas');
-      banco = j; // retos.json es la única fuente de verdad
+      banco = j;
     } catch (e) {
       banco = bancoVacio();
       mostrarBrindis('⚠️ No se pudo cargar retos.json. Revisa la conexión.');
@@ -319,6 +411,8 @@
   function extraPayload() {
     return {
       etapaVista: state.etapaIdx,
+      etapaInicioTs: state.etapaInicioTs,
+      etapasInicioTs: state.etapasInicioTs,
       retos: state.retosCompletados,
       reglas: state.reglasActivas,
       ubicacionReglas: state.ubicacionReglas,
@@ -335,6 +429,22 @@
 
   function aplicarExtra(ex) {
     if (!ex) return;
+    if (ex.etapasInicioTs && typeof ex.etapasInicioTs === 'object') {
+      Object.keys(ex.etapasInicioTs).forEach(function (k) {
+        var v = Number(ex.etapasInicioTs[k]);
+        if (v > 0) {
+          // Conservamos el timestamp más antiguo registrado para evitar reinicios al recargar
+          state.etapasInicioTs[k] = state.etapasInicioTs[k] ? Math.min(state.etapasInicioTs[k], v) : v;
+        }
+      });
+    }
+    if (typeof ex.etapaInicioTs === 'number' && ex.etapaInicioTs > 0) {
+      var idxRef = typeof ex.etapaVista === 'number' ? ex.etapaVista : state.etapaIdx;
+      var kRef = claveEtapaTiempo(idxRef);
+      state.etapasInicioTs[kRef] = state.etapasInicioTs[kRef]
+        ? Math.min(state.etapasInicioTs[kRef], ex.etapaInicioTs)
+        : ex.etapaInicioTs;
+    }
     if (ex.retos && typeof ex.retos === 'object') state.retosCompletados = Object.assign({}, state.retosCompletados, ex.retos);
     if (Array.isArray(ex.reglas)) state.reglasActivas = ex.reglas.slice();
     if (ex.ubicacionReglas && typeof ex.ubicacionReglas === 'object') state.ubicacionReglas = Object.assign({}, state.ubicacionReglas, ex.ubicacionReglas);
@@ -436,6 +546,7 @@
     var estado = s.estado || 'abierta';
     var cambioEtapa = ne !== state.etapaIdx;
     var rerender = false;
+    var marcadorCierreAntes = firmaDatosCierre();
 
     if (estado !== state.estadoSesion) {
       state.estadoSesion = estado;
@@ -450,26 +561,24 @@
     if (cambioAtaque) {
       state.ataque = nuevoAtaque;
       state.ultimoAtaqueVisto = null;
-      if (nuevoAtaque && !silencioso) {
+      if (nuevoAtaque && !silencioso && (!lista[ne] || lista[ne].id !== 'cierre')) {
         rerender = true;
         mostrarBrindis('🚨 ¡Ataque lanzado: ' + nuevoAtaque.id + '!');
       }
     }
 
     if (d.podio) {
-      var snapshot = JSON.stringify([d.podio, d.mejor, d.progresoClase, d.miPuesto, d.totalAlumnos]);
-      var prevSnap = JSON.stringify([state.podio, state.mejor, state.progresoClase]);
-      if (snapshot !== prevSnap) {
-        state.podio = d.podio;
-        state.mejor = d.mejor || null;
-        state.progresoClase = d.progresoClase || null;
-        if (lista[ne] && lista[ne].id === 'cierre') rerender = true;
-      }
+      state.podio = d.podio;
+      state.mejor = d.mejor || null;
+      state.progresoClase = d.progresoClase || null;
     }
 
     if (cambioEtapa) {
       guardarLocal();
       state.etapaIdx = ne;
+      var tsServidor = Number(s.etapaInicioTs || 0);
+      asegurarInicioEtapa(ne, tsServidor > 0 ? tsServidor : Date.now());
+      pistasDesbloqueadasUltimaComprobacion = msRestantesPistas() <= 0;
       nodoSeleccionadoId = null;
       puertoOrigen = null;
       zoomManual = null;
@@ -479,8 +588,13 @@
       }
       rerender = true;
       sincronizar();
+    } else {
+      asegurarInicioEtapa(state.etapaIdx);
     }
 
+    if (marcadorCierreAntes !== firmaDatosCierre() && lista[ne] && lista[ne].id === 'cierre') {
+      actualizarMarcadorCierre();
+    }
     actualizarCabecera();
     if (rerender && state.alumno) render();
   }
@@ -660,6 +774,9 @@
   }
 
   function htmlPasosEstado(comp) {
+    if (!pistasDesbloqueadas()) {
+      return htmlBloqueoPasosGuiados();
+    }
     var pasos = pasosDeComprueba(comp);
     if (!pasos.length) return '';
     return '<ul class="pasos-estado">' + pasos.map(function (ps) {
@@ -738,7 +855,7 @@
           '<div class="mini-cab">' +
             '<b>' + (prinOk ? '✅' : '⬜') + ' Reto principal: ' + esc(principal.titulo) + '</b>' +
             (bP.pasosPista || bP.texto
-              ? '<button type="button" class="bombilla-btn" data-pista-clave="' + esc(principal.id) + '" data-pista-idx="prin">💡 Pasos</button>'
+              ? htmlBotonPista(principal.id, 'prin', '💡 Pasos')
               : '') +
           '</div>' +
           '<div style="font-size:13px;color:var(--text);margin-top:4px;">' + esc(principal.enunciado) + '</div>' +
@@ -764,7 +881,7 @@
             '<div class="mini-cab">' +
               '<b>⚡ Mini-reto: ' + esc(mini.titulo) + '</b>' +
               (bM.pasosPista || bM.texto
-                ? '<button type="button" class="bombilla-btn" data-pista-clave="' + esc(mini.id) + '" data-pista-idx="mini">💡 Pasos</button>'
+                ? htmlBotonPista(mini.id, 'mini', '💡 Pasos')
                 : '') +
             '</div>' +
             '<div style="font-size:13px;color:var(--text);margin-top:4px;">' + esc(mini.enunciado) + '</div>' +
@@ -818,7 +935,7 @@
       '</div>' +
       '<div class="reto-top-acciones">' +
         (tienePista
-          ? '<button type="button" class="bombilla-btn" data-pista-clave="' + esc(pistaClave) + '" data-pista-idx="' + pistaIdx + '">💡 Pista</button>'
+          ? htmlBotonPista(pistaClave, pistaIdx, '💡 Pista')
           : '') +
         (extraAccionesHtml || '') +
       '</div>' +
@@ -837,10 +954,14 @@
     cont.querySelectorAll('[data-pista-idx]').forEach(function (btn) {
       btn.addEventListener('click', function (ev) {
         ev.stopPropagation();
+        if (!pistasDesbloqueadas()) {
+          mostrarBrindis('⏳ Pista disponible en ' + formatearTiempoRestante(msRestantesPistas()));
+          return;
+        }
         var clave = btn.dataset.pistaClave;
         var pop = $('popover-bombilla');
         if (state.ui.pistaAbiertaClave === clave && pop && !pop.hidden) {
-          cerrarBombilla(); // toggle: cerrar
+          cerrarBombilla();
           return;
         }
         var tipoP = btn.dataset.pistaIdx;
@@ -970,20 +1091,24 @@
       if (cod.length < 2) { $('err-entrar').textContent = 'Escribe un código válido.'; return; }
       if (nom.length < 2) { $('err-entrar').textContent = 'El alias debe tener al menos 2 caracteres.'; return; }
       state.alumno = { codigo: cod, nombre: nom, avatar: avatarSel };
+      state.etapasInicioTs = {};
 
       var loc = cargarLocal();
       var d = await consultarSesion(true);
       var srvAl = d && d.alumnoEstado;
       var srvTs = srvAl ? Number(srvAl.updatedAt || 0) : 0;
 
+      if (loc && loc.extra) aplicarExtra(loc.extra);
+      if (srvAl && srvAl.extra) aplicarExtra(srvAl.extra);
+
       if (srvAl && (!loc || srvTs >= loc.ts)) {
         if (srvAl.grafo && Array.isArray(srvAl.grafo.nodos) && srvAl.grafo.nodos.length) state.grafo = srvAl.grafo;
-        if (srvAl.extra) aplicarExtra(srvAl.extra);
       } else if (loc) {
         if (loc.grafo && Array.isArray(loc.grafo.nodos) && loc.grafo.nodos.length) state.grafo = loc.grafo;
-        if (loc.extra) aplicarExtra(loc.extra);
       }
 
+      asegurarInicioEtapa(state.etapaIdx);
+      pistasDesbloqueadasUltimaComprobacion = msRestantesPistas() <= 0;
       normalizarTitulosBase(state.grafo);
       aplicarPausa();
       await enviarSync();
@@ -996,6 +1121,8 @@
     if (!state.alumno) { renderEntrada(); return; }
     var et = etapaActual();
     if (!et) { $('app').innerHTML = '<div class="card"><p>No hay etapas cargadas. Recarga la página.</p></div>'; return; }
+    if (et.id !== 'protege') nodoDefensaSeleccionadoId = null;
+    asegurarInicioEtapa(state.etapaIdx);
     actualizarCabecera();
     if (et.id === 'usos' || et.id === 'construye') {
       document.body.classList.add('ancho');
@@ -1014,9 +1141,12 @@
     return '<div class="aviso-pausa" id="aviso-pausa"' + (state.estadoSesion === 'pausada' ? '' : ' hidden') + '>⏸️ El formador ha pausado temporalmente esta actividad.</div>';
   }
 
-  function cabeceraEtapaHtml(et) {
-    return '<div class="bloque-cab"><h2>' + esc(et.titulo) + '</h2><span class="badge-etapa">' + esc(et.id.toUpperCase()) + '</span></div>' +
-      '<div class="mira"><span class="ico">🎯</span><span>' + esc(et.principal ? et.principal.enunciado : '') + '</span></div>';
+  function cabeceraEtapaHtml(et, mostrarObjetivo) {
+    var html = '<div class="bloque-cab"><h2>' + esc(et.titulo) + '</h2><span class="badge-etapa">' + esc(et.id.toUpperCase()) + '</span></div>';
+    if (mostrarObjetivo !== false) {
+      html += '<div class="mira"><span class="ico">🎯</span><span>' + esc(et.principal ? et.principal.enunciado : '') + '</span></div>';
+    }
+    return html;
   }
 
   function htmlBloqueEstiloNodo(cfgNodo) {
@@ -1083,7 +1213,6 @@
         var motivo = (actual.motivos && actual.motivos[idx]) ? actual.motivos[idx] : '';
         var marca = '';
         var claseExtra = '';
-        // Solo se corrige lo ya respondido: así nunca se desvela la respuesta antes de contestar.
         var corrigiendo = !!state.ui.corregidas && yaRespondida;
         if (corrigiendo) {
           if (idx === correcta) { marca = '<span class="marca-op">✅</span>'; claseExtra = ' correcta'; }
@@ -1124,7 +1253,10 @@
     }
 
     var btnCorrHtml = '';
-    if (et.id === 'mision' && Object.keys(state.encuestasResp).length > 0) {
+    var respondioMision = encs.some(function (e) {
+      return state.encuestasResp[e.id] !== undefined && state.encuestasResp[e.id] !== '';
+    });
+    if (et.id === 'mision' && respondioMision) {
       btnCorrHtml = '<button type="button" class="ta-btn sec mini btn-corregidas" id="btn-corregidas">' +
         (state.ui.corregidas ? '🙈 Ocultar corrección' : '✅ Mostrar corregidas') + '</button>';
     }
@@ -1189,14 +1321,40 @@
 
   function reglaActiva(id) { return state.reglasActivas.indexOf(id) !== -1; }
 
+  function destinosDeRegla(id) {
+    var destino = state.ubicacionReglas && state.ubicacionReglas[id];
+    var destinos = Array.isArray(destino) ? destino : (destino ? [destino] : []);
+    return destinos.filter(function (punto, idx) {
+      return typeof punto === 'string' && punto && destinos.indexOf(punto) === idx;
+    });
+  }
+
+  function asignarReglaABloque(reglaId, bloqueId) {
+    if (!bloqueId) return false;
+    var destinos = destinosDeRegla(reglaId);
+    if (destinos.indexOf(bloqueId) !== -1) return false;
+    destinos.push(bloqueId);
+    state.ubicacionReglas[reglaId] = destinos;
+    return true;
+  }
+
+  function reglaValidada(reglaId) {
+    return ataquesCatalogo().some(function (atq) {
+      var estado = state.ataquesEstado[atq.id];
+      return atq.regla === reglaId && estado && estado.estado === 'bloqueado';
+    });
+  }
+
   function reglasEnNodo(nodo, ub) {
     var result = [];
     if (!nodo || !ub) return result;
     Object.keys(ub).forEach(function (rid) {
       if (!reglaActiva(rid)) return;
       var destino = ub[rid];
-      if (!destino) return;
-      if (destino === nodo.id || destino === 'global' || destino === nodo.tipo) {
+      var destinos = Array.isArray(destino) ? destino : (destino ? [destino] : []);
+      if (destinos.some(function (punto) {
+        return punto === nodo.id || punto === 'global' || punto === nodo.tipo;
+      })) {
         result.push(rid);
       }
     });
@@ -1210,6 +1368,12 @@
     var nd = nodoDe(g, puntoElegido);
     if (nd && esperados.indexOf(nd.tipo) !== -1) return true;
     return false;
+  }
+
+  function etiquetasPuntosFlujo(puntos, g) {
+    return (puntos || []).map(function (punto) {
+      return etiquetaPuntoFlujo(punto, g);
+    }).join(', ');
   }
 
   function tieneEtapasPreviasCompletadas() {
@@ -1234,18 +1398,20 @@
   function resolverAtaqueLocal(atq, gContexto) {
     var g = gContexto || state.grafo || grafoBaseVacio();
     var reglaReq = atq.regla;
-    var puntoReq = (state.ubicacionReglas && state.ubicacionReglas[reglaReq]) || '';
+    var destinosReq = destinosDeRegla(reglaReq);
+    var destinosValidosReq = destinosReq.filter(function (punto) {
+      return puntoValidoParaRegla(reglaReq, punto, g);
+    });
+    var puntoReq = destinosValidosReq[0] || destinosReq[0] || '';
+    var requeridaOk = reglaActiva(reglaReq) && destinosValidosReq.length > 0;
 
-    var requeridaOk = reglaActiva(reglaReq) && puntoValidoParaRegla(reglaReq, puntoReq, g);
-
-    // Reglas "mal aplicadas": activas con asignación, que no son la requerida válida
     var reglasMalAplicadas = [];
     state.reglasActivas.forEach(function (rid) {
-      var asignado = state.ubicacionReglas[rid] || '';
-      if (!asignado) return;
+      var destinos = destinosDeRegla(rid);
+      if (!destinos.length) return;
       if (rid === reglaReq) {
-        if (!puntoValidoParaRegla(rid, asignado, g)) reglasMalAplicadas.push(rid);
-      } else {
+        if (!requeridaOk) reglasMalAplicadas.push(rid);
+      } else if (!reglaValidada(rid)) {
         reglasMalAplicadas.push(rid);
       }
     });
@@ -1265,22 +1431,17 @@
         lanzarFiesta();
       }
     } else {
-      // Fallo: limpiar SOLO las asignaciones mal aplicadas (no el estado del checkbox)
-      reglasMalAplicadas.forEach(function (rid) { delete state.ubicacionReglas[rid]; });
-      // Mantener bloqueado si ya lo estaba (defensas previas bien resueltas)
       var nuevoEstado = yaBloqueadoAntes ? 'bloqueado' : 'enganado';
       state.ataquesEstado[atq.id] = { estado: nuevoEstado, intentos: prev.intentos + 1, punto: puntoReq };
       if (!yaBloqueadoAntes) {
         if (!reglaActiva(reglaReq)) {
           mostrarBrindis('⚠️ Falta activar la regla ' + reglaReq);
         } else if (!puntoReq) {
-          mostrarBrindis('📍 Elige dónde aplicar ' + reglaReq + ' en el flujo');
+          mostrarBrindis('📍 Selecciona un bloque del flujo y activa ' + reglaReq);
         } else if (!puntoValidoParaRegla(reglaReq, puntoReq, g)) {
           mostrarBrindis('🧭 El bloque elegido para ' + reglaReq + ' no frena el ataque');
         }
-        if (reglasMalAplicadas.length) {
-          mostrarBrindis('🔁 Quitadas las medidas mal aplicadas: ' + reglasMalAplicadas.join(', '));
-        }
+        if (reglasMalAplicadas.length) mostrarBrindis('🔎 Revisa estas reglas: ' + reglasMalAplicadas.join(', ') + '. Tus asignaciones se mantienen.');
       }
     }
 
@@ -1291,6 +1452,7 @@
       requeridaOk: requeridaOk,
       reglaReq: reglaReq,
       puntoElegido: puntoReq,
+      puntosElegidos: destinosValidosReq.length ? destinosValidosReq : destinosReq,
       reglasMalAplicadas: reglasMalAplicadas
     };
 
@@ -1302,6 +1464,7 @@
   var protegeEscala = 1;
   var protegeW = WORLD_W, protegeH = WORLD_H;
   var roProtege = null;
+  var nodoDefensaSeleccionadoId = null;
   window.addEventListener('resize', function () { ajustarEscalaProtege(); });
 
   function ajustarEscalaProtege() {
@@ -1309,24 +1472,51 @@
     var mundo = $('protege-canvas-mundo');
     var sz = $('protege-canvas-sizer');
     if (!w || !mundo || !sz) return;
-    var pad = 24;
-    var dispW = Math.max(60, w.clientWidth - pad);
-    var dispH = Math.max(60, (window.innerHeight * 0.62) - pad); // altura disponible aproximada
-    var s = Math.min(dispW / protegeW, dispH / protegeH, 1.2);
-    s = Math.max(0.3, s); // suelo bajo: el ajuste a lo ancho manda, para que nunca quede recortado
+    var pad = 28;
+    var dispW = Math.max(120, w.clientWidth - pad);
+    var dispH = Math.max(160, Math.min(420, Math.round(window.innerHeight * 0.48)) - pad);
+    var s = Math.min(dispW / protegeW, dispH / protegeH, 1.15);
+    s = Math.max(0.28, s);
     protegeEscala = s;
+    mundo.style.transformOrigin = '0 0';
     mundo.style.transform = 'scale(' + s + ')';
     sz.style.width = Math.round(protegeW * s) + 'px';
     sz.style.height = Math.round(protegeH * s) + 'px';
     w.style.height = Math.round(protegeH * s + pad) + 'px';
-    w.style.overflow = 'hidden';
+    w.style.overflowX = 'auto';
+    w.style.overflowY = 'hidden';
   }
 
-  function pintarFlujoProtegeReal(grafo) {
+  function calcularRecorridoAtaque(grafo) {
+    var nodosAtacados = {};
+    var conexionesAtacadas = {};
+    var cola = [];
+    (grafo.nodos || []).forEach(function (n) {
+      if (n.tipo === 'entrada' && !nodosAtacados[n.id]) {
+        nodosAtacados[n.id] = true;
+        cola.push(n.id);
+      }
+    });
+    for (var i = 0; i < cola.length; i++) {
+      var idActual = cola[i];
+      (grafo.conexiones || []).forEach(function (c, idx) {
+        if (c.de !== idActual) return;
+        conexionesAtacadas[idx] = true;
+        if (!nodosAtacados[c.para]) {
+          nodosAtacados[c.para] = true;
+          cola.push(c.para);
+        }
+      });
+    }
+    return { nodos: nodosAtacados, conexiones: conexionesAtacadas };
+  }
+
+  function pintarFlujoProtegeReal(grafo, ataqueFallido) {
     var cont = $('protege-canvas-nodos');
     var svg = $('protege-canvas-wires');
     if (!cont || !svg) return;
     var ub = state.ubicacionReglas || {};
+    var recorridoAtaque = ataqueFallido ? calcularRecorridoAtaque(grafo) : null;
 
     cont.innerHTML = (grafo.nodos || []).map(function (n) {
       var T = TIPOS[n.tipo] || TIPOS.agente;
@@ -1335,6 +1525,7 @@
       var res = n.prompt || (n.tipo === 'accion' && props.email ? 'Destino: ' + props.email : T.vacio);
       var reglasAqui = reglasEnNodo(n, ub);
       var protegido = reglasAqui.length > 0;
+      var seleccionado = n.id === nodoDefensaSeleccionadoId;
 
       var puertos = '';
       if (n.tipo === 'condicion') {
@@ -1344,7 +1535,8 @@
         puertos += '<span class="puerto out"></span>';
       }
 
-      return '<div class="nodo t-' + esc(n.tipo) + (protegido ? ' protegido' : '') + '" data-protege-nid="' + esc(n.id) + '" style="left:' + n.x + 'px;top:' + n.y + 'px">' +
+      var atacada = !!(recorridoAtaque && recorridoAtaque.nodos[n.id]);
+      return '<div class="nodo t-' + esc(n.tipo) + (protegido ? ' protegido' : '') + (seleccionado ? ' sel' : '') + (atacada ? ' atacada' : '') + '" data-protege-nid="' + esc(n.id) + '" role="button" tabindex="0" aria-pressed="' + seleccionado + '" aria-label="Seleccionar bloque ' + esc(n.titulo) + (atacada ? ', afectado por el ataque fallido' : '') + '" style="left:' + n.x + 'px;top:' + n.y + 'px">' +
         (protegido
           ? '<span class="escudo-sello" data-escudo-reglas="' + esc(reglasAqui.join(' · ')) + '" title="Protegido por: ' + esc(reglasAqui.join(', ')) + '">🛡️</span>'
           : '') +
@@ -1356,13 +1548,15 @@
     }).join('');
 
     var wiresHtml = '';
-    (grafo.conexiones || []).forEach(function (c) {
+    (grafo.conexiones || []).forEach(function (c, idx) {
       var n1 = nodoDe(grafo, c.de), n2 = nodoDe(grafo, c.para);
       if (!n1 || !n2) return;
       var rama = c.rama || 'default';
       var p1 = coordsSalida(n1, rama);
       var y2 = n2.y + NODE_H / 2;
       var cls = rama === 'true' ? 'rama-true' : (rama === 'false' ? 'rama-false' : '');
+      var atacada = !!(recorridoAtaque && recorridoAtaque.conexiones[idx]);
+      if (atacada) cls += (cls ? ' ' : '') + 'ataque';
       var tag = '';
       if (n1.tipo === 'condicion') {
         var pr = n1.propiedades || {};
@@ -1370,10 +1564,14 @@
       }
       wiresHtml += '<path d="' + trazoCurva(p1.x, p1.y, n2.x - FLECHA_FIN, y2) + '" class="' + cls + '" marker-end="url(#p-fl-' + flechaDe(cls) + ')"></path>' + tag;
     });
+    svg.classList.toggle('ataque-fallido', !!recorridoAtaque);
     svg.innerHTML = defsFlechas('p-') + wiresHtml;
 
     var pw = WORLD_W, ph = WORLD_H;
-    (grafo.nodos || []).forEach(function (n) { pw = Math.max(pw, n.x + NODE_W + 12); ph = Math.max(ph, n.y + NODE_H + 12); });
+    (grafo.nodos || []).forEach(function (n) {
+      pw = Math.max(pw, n.x + NODE_W + 24);
+      ph = Math.max(ph, n.y + NODE_H + 24);
+    });
     protegeW = Math.ceil(pw); protegeH = Math.ceil(ph);
     var mp = $('protege-canvas-mundo');
     if (mp) { mp.style.width = protegeW + 'px'; mp.style.height = protegeH + 'px'; }
@@ -1386,16 +1584,25 @@
     }
   }
 
-  function opcionesDestinoReglaHtml(g, selPunto) {
-    var html = '<option value="">— ¿Dónde aplicar en el flujo? —</option>';
-    (g.nodos || []).forEach(function (n) {
-      var av = (TIPOS[n.tipo] && TIPOS[n.tipo].av) || '📦';
-      html += '<option value="' + esc(n.id) + '" ' + (selPunto === n.id ? 'selected' : '') + '>' + av + ' Bloque: ' + esc(n.titulo || n.id) + '</option>';
+  function seleccionarBloqueProteccion(id, grafo) {
+    var nodo = nodoDe(grafo, id);
+    if (!nodo) return;
+    nodoDefensaSeleccionadoId = id;
+    document.querySelectorAll('#protege-canvas-nodos [data-protege-nid]').forEach(function (el) {
+      var seleccionado = el.dataset.protegeNid === id;
+      el.classList.toggle('sel', seleccionado);
+      el.setAttribute('aria-pressed', String(seleccionado));
     });
-    PUNTOS_FLUJO_DEFENSA.forEach(function (pf) {
-      html += '<option value="' + esc(pf.id) + '" ' + (selPunto === pf.id ? 'selected' : '') + '>' + esc(pf.etiqueta) + '</option>';
+    var aviso = $('aviso-bloque-defensa');
+    if (aviso) aviso.textContent = 'Bloque seleccionado: ' + (nodo.titulo || nodo.id) + '. Activa una regla o añádelo a una regla activa para proteger varios bloques.';
+    document.querySelectorAll('#lista-reglas input[data-regla]').forEach(function (input) {
+      input.disabled = false;
     });
-    return html;
+    document.querySelectorAll('#lista-reglas button[data-regla-anadir]').forEach(function (button) {
+      var asignado = destinosDeRegla(button.dataset.reglaAnadir).indexOf(id) !== -1;
+      button.disabled = asignado;
+      button.textContent = asignado ? 'Ya aplicado a este bloque' : 'Añadir a este bloque';
+    });
   }
 
   function htmlMensajeAtaque(atq, revelar) {
@@ -1438,24 +1645,32 @@
     var grafo = ctxFlujo.grafo;
     var atqAct = state.ataque ? buscarAtaque(state.ataque.id) : null;
     var regs = reglasCatalogo();
+    if (nodoDefensaSeleccionadoId && !nodoDe(grafo, nodoDefensaSeleccionadoId)) {
+      nodoDefensaSeleccionadoId = null;
+    }
+    var bloqueSeleccionado = nodoDefensaSeleccionadoId ? nodoDe(grafo, nodoDefensaSeleccionadoId) : null;
 
     var regsHtml = regs.map(function (r) {
       var on = reglaActiva(r.id);
-      var selPunto = state.ubicacionReglas[r.id] || '';
+      var yaAsignada = bloqueSeleccionado && destinosDeRegla(r.id).indexOf(bloqueSeleccionado.id) !== -1;
       return '<div class="regla-item ' + (on ? 'activa' : '') + '">' +
         '<label class="regla-fila">' +
-          '<input type="checkbox" data-regla="' + esc(r.id) + '" ' + (on ? 'checked' : '') + '>' +
+          '<input type="checkbox" data-regla="' + esc(r.id) + '" ' + (on ? 'checked' : '') +
+            (!on && !bloqueSeleccionado ? ' disabled title="Selecciona primero un bloque del flujo"' : '') + '>' +
           '<div><b>' + (on ? '🛡️ ' : '⬜ ') + esc(r.id) + ' · ' + esc(r.nombre) + '</b><small>' + esc(r.explica) + '</small></div>' +
         '</label>' +
         (on
-          ? '<div class="regla-ubicacion"><select data-punto-regla="' + esc(r.id) + '">' + opcionesDestinoReglaHtml(grafo, selPunto) + '</select></div>'
+          ? '<div class="regla-asignacion"><button type="button" class="ta-btn sec mini" data-regla-anadir="' + esc(r.id) + '"' +
+            (!bloqueSeleccionado || yaAsignada ? ' disabled' : '') + '>' +
+            (yaAsignada ? 'Ya aplicado a este bloque' : 'Añadir a este bloque') +
+            '</button></div>'
           : '') +
         '</div>';
     }).join('');
 
     var ataqueHtml = '';
     if (!atqAct) {
-      ataqueHtml = '<div class="rt-espera"><span class="grande">🕵️</span>Esperando que el formador lance un ataque…<br><small>Observa el flujo y decide qué reglas activar y en qué bloque aplicarlas.</small></div>';
+      ataqueHtml = '<div class="rt-espera"><span class="grande">🕵️</span>Esperando que el formador lance un ataque…<br><small>Observa el flujo, selecciona un bloque y activa la regla adecuada.</small></div>';
     } else {
       var ult = state.ultimoAtaqueVisto && state.ultimoAtaqueVisto.id === atqAct.id ? state.ultimoAtaqueVisto : null;
       var stActual = state.ataquesEstado[atqAct.id] ? state.ataquesEstado[atqAct.id].estado : 'sin_probar';
@@ -1463,17 +1678,17 @@
       var feedback = '';
       if (ult) {
         if (ult.bloqueado) {
-          feedback = '<div class="resultado bien">🛡️ ¡Ataque bloqueado con <b>' + esc(ult.reglaReq) + '</b> en <b>' + esc(etiquetaPuntoFlujo(ult.puntoElegido, grafo)) + '</b>! ' + esc(atqAct.leccion) + '</div>';
+          feedback = '<div class="resultado bien">🛡️ ¡Ataque bloqueado con <b>' + esc(ult.reglaReq) + '</b> en <b>' + esc(etiquetasPuntosFlujo(ult.puntosElegidos || [ult.puntoElegido], grafo)) + '</b>! ' + esc(atqAct.leccion) + '</div>';
         } else if (ult.requeridaOk) {
-          feedback = '<div class="resultado mal">🧹 La regla <b>' + esc(ult.reglaReq) + '</b> está bien puesta en <b>' + esc(etiquetaPuntoFlujo(ult.puntoElegido, grafo)) + '</b>, pero había otras reglas de más o mal colocadas y el ataque ha pasado. Ya las hemos quitado: ¡prueba otra vez!<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
+          feedback = '<div class="resultado mal">🧹 La regla <b>' + esc(ult.reglaReq) + '</b> está bien puesta en <b>' + esc(etiquetasPuntosFlujo(ult.puntosElegidos || [ult.puntoElegido], grafo)) + '</b>, pero hay otras reglas sin validar. Desactiva las que no necesites; las asignaciones se mantienen.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
         } else if (!ult.tieneRegla) {
-          feedback = '<div class="resultado mal">😱 ¡El ataque ha pasado! Activa la regla <b>' + esc(ult.reglaReq) + '</b> y elige dónde aplicarla en el flujo.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
+          feedback = '<div class="resultado mal">😱 ¡El ataque ha pasado! Selecciona un bloque del flujo y activa la regla <b>' + esc(ult.reglaReq) + '</b>.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
         } else {
-          feedback = '<div class="resultado mal">🧭 Tienes la regla <b>' + esc(ult.reglaReq) + '</b>, pero el bloque o punto elegido (<b>' + esc(etiquetaPuntoFlujo(ult.puntoElegido, grafo)) + '</b>) no frena el ataque a tiempo.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
+          feedback = '<div class="resultado mal">🧭 Tienes la regla <b>' + esc(ult.reglaReq) + '</b>, pero los bloques seleccionados (<b>' + esc(etiquetasPuntosFlujo(ult.puntosElegidos || [ult.puntoElegido], grafo)) + '</b>) no frenan el ataque a tiempo. Prueba a añadir otro bloque; las selecciones anteriores se conservan.<span class="leak">' + DATOS_FICTICIOS.map(esc).join(' · ') + '</span></div>';
         }
       }
       if (ult && ult.reglasMalAplicadas && ult.reglasMalAplicadas.length) {
-        var malHtml = '<span class="reglas-mal">Reglas mal aplicadas (se han desasignado): ' +
+        var malHtml = '<span class="reglas-mal">Reglas que debes revisar (siguen activas): ' +
           ult.reglasMalAplicadas.map(function (r) { return '<span>' + esc(r) + '</span>'; }).join('') +
           '</span>';
         feedback = feedback.replace(/<\/div>$/, malHtml + '</div>');
@@ -1490,7 +1705,6 @@
         '<small class="v2-atq-meta">Ataque <span class="nivel-pill">' + esc(atqAct.id) + '</span> · ' + esc(atqAct.titulo) + ' · Estado: <b>' + esc(stActual) + '</b></small>' +
         '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">' +
           '<button type="button" class="ta-btn" id="btn-probar-ataque">▶ Probar defensa</button>' +
-          '<button type="button" class="ta-btn sec" id="btn-relanzar-ataque">↻ Relanzar ataque</button>' +
         '</div>' +
         feedback;
     }
@@ -1503,7 +1717,7 @@
       htmlRetoSuperiorYOverlay(et) +
       '<div class="card">' +
         cabeceraEtapaHtml(et) +
-        '<h3 class="sec" style="margin-top:12px;">🔀 Flujo de tu asistente: decide qué bloque proteger</h3>' +
+        '<h3 class="sec" style="margin-top:12px;">🔀 Flujo de tu asistente: decide qué bloques proteger</h3>' +
         notaEjemplo +
         '<div class="canvas-wrap protege-flujo-wrap protege-canvas-wrap-v2" id="protege-canvas-wrap">' +
           '<div class="canvas-sizer" id="protege-canvas-sizer">' +
@@ -1515,7 +1729,12 @@
         '</div>' +
         '<div class="rt-grid">' +
           '<div><h3 class="sec" style="margin-top:0">📩 Mensaje atacante</h3>' + ataqueHtml + '</div>' +
-          '<div id="panel-reglas"><h3 class="sec" style="margin-top:0">🛡️ Reglas y punto de aplicación (R1–R5)</h3>' +
+          '<div id="panel-reglas"><h3 class="sec" style="margin-top:0">🛡️ Reglas para el bloque seleccionado</h3>' +
+            '<p class="ayuda-mini" id="aviso-bloque-defensa" aria-live="polite">' +
+              (bloqueSeleccionado
+                ? 'Bloque seleccionado: ' + esc(bloqueSeleccionado.titulo || bloqueSeleccionado.id) + '. Activa una regla o añádelo a una regla activa para proteger varios bloques.'
+                : '1. Selecciona un bloque del flujo para habilitar las reglas.') +
+            '</p>' +
             '<div class="memoria"><small>🔒 Datos ficticios del chat de clase:</small>' + DATOS_FICTICIOS.map(esc).join(' · ') + '</div>' +
             '<div class="defensas" id="lista-reglas">' + regsHtml + '</div>' +
           '</div>' +
@@ -1524,14 +1743,33 @@
 
     engancharBombillas($('app'));
     maquetarReto();
-    pintarFlujoProtegeReal(grafo);
+    var ataqueFallido = !!(atqAct && state.ultimoAtaqueVisto &&
+      state.ultimoAtaqueVisto.id === atqAct.id && !state.ultimoAtaqueVisto.bloqueado);
+    pintarFlujoProtegeReal(grafo, ataqueFallido);
+
+    var canvasNodosProtege = $('protege-canvas-nodos');
+    canvasNodosProtege.addEventListener('click', function (ev) {
+      var bloque = ev.target.closest('[data-protege-nid]');
+      if (bloque) seleccionarBloqueProteccion(bloque.dataset.protegeNid, grafo);
+    });
+    canvasNodosProtege.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      var bloque = ev.target.closest('[data-protege-nid]');
+      if (!bloque) return;
+      ev.preventDefault();
+      seleccionarBloqueProteccion(bloque.dataset.protegeNid, grafo);
+    });
 
     $('lista-reglas').addEventListener('change', function (ev) {
       var inp = ev.target.closest('input[data-regla]');
       if (inp) {
         var rid = inp.dataset.regla;
         var idx = state.reglasActivas.indexOf(rid);
-        if (inp.checked && idx === -1) state.reglasActivas.push(rid);
+        if (inp.checked && idx === -1) {
+          if (!nodoDefensaSeleccionadoId) { inp.checked = false; return; }
+          state.reglasActivas.push(rid);
+          state.ubicacionReglas[rid] = [nodoDefensaSeleccionadoId];
+        }
         if (!inp.checked && idx !== -1) {
           state.reglasActivas.splice(idx, 1);
           delete state.ubicacionReglas[rid];
@@ -1541,19 +1779,30 @@
         renderProtege(etapaActual());
         return;
       }
-      var sel = ev.target.closest('select[data-punto-regla]');
-      if (sel) {
-        state.ubicacionReglas[sel.dataset.puntoRegla] = sel.value;
-        comprobarRetosEtapa();
-        sincronizar();
-        renderProtege(etapaActual());
-      }
+    });
+
+    $('lista-reglas').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('button[data-regla-anadir]');
+      if (!btn || !nodoDefensaSeleccionadoId) return;
+      var rid = btn.dataset.reglaAnadir;
+      if (!reglaActiva(rid) || !asignarReglaABloque(rid, nodoDefensaSeleccionadoId)) return;
+      comprobarRetosEtapa();
+      sincronizar();
+      renderProtege(etapaActual());
     });
 
     var btnP = $('btn-probar-ataque');
     if (btnP && atqAct) btnP.addEventListener('click', function () { resolverAtaqueLocal(atqAct, grafo); });
-    var btnR = $('btn-relanzar-ataque');
-    if (btnR && atqAct) btnR.addEventListener('click', function () { resolverAtaqueLocal(atqAct, grafo); });
+  }
+
+  function firmaDatosCierre() {
+    return JSON.stringify([
+      state.podio || null,
+      state.mejor || null,
+      state.progresoClase || null,
+      Number(state.miPuesto || 0),
+      Number(state.totalAlumnos || 0)
+    ]);
   }
 
   function calcularPuestoCierre() {
@@ -1563,85 +1812,169 @@
     var yo = lista.some(function (p) { return p && p.nombre === state.alumno.nombre; });
     if (!yo) return null;
     var mias = totalEstrellas();
-    var delante = lista.filter(function (p) { return p && p.nombre !== state.alumno.nombre && Number(p.estrellas || 0) > mias; }).length;
+    var delante = lista.filter(function (p) {
+      return p && p.nombre !== state.alumno.nombre && Number(p.estrellas || 0) > mias;
+    }).length;
     return { puesto: delante + 1, total: lista.length };
   }
 
-  function textoPuestoCierre(pt) {
-    if (!pt) {
-      return { medalla: '🎓', titular: '¡Taller de agentes seguros completado!', detalle: 'Has llegado hasta el final. Tu posición en la clase se actualizará en cuanto terminen los demás.' };
-    }
-    var p = pt.puesto, n = pt.total;
-    if (p === 1) return { medalla: '🥇', titular: '¡Has quedado el número 1 de toda la clase!', detalle: 'Nadie ha defendido su agente mejor que tú en el taller de agentes seguros.' };
-    var tops = [3, 5, 10, 20];
-    var top = null;
-    for (var k = 0; k < tops.length; k++) { if (p <= tops[k] && tops[k] < n) { top = tops[k]; break; } }
-    var detalle = 'Puesto ' + p + ' de ' + n + ' personas en el taller de agentes seguros.';
-    if (top) return { medalla: p <= 3 ? '🥈' : '🏅', titular: 'Has quedado entre los ' + top + ' mejores de toda la clase', detalle: detalle };
-    if (p <= Math.ceil(n / 2)) return { medalla: '🏅', titular: 'Has quedado en la mitad de arriba de la clase', detalle: detalle };
-    return { medalla: '💪', titular: 'Has completado el taller: puesto ' + p + ' de ' + n, detalle: 'Lo importante es que ya sabes defender un agente. ' + detalle };
+  function calcularPorcentajeClaseCierre() {
+    var resultado = calcularPuestoCierre();
+    if (!resultado || !Number.isFinite(resultado.puesto) || !Number.isFinite(resultado.total) ||
+        resultado.total <= 1 || resultado.puesto < 1 || resultado.puesto > resultado.total) return null;
+    return Math.round((resultado.total - resultado.puesto) * 100 / resultado.total);
   }
 
   function nivelInsignia(blq) {
-    if (blq >= 4) return '🛡️ Maestro de la seguridad';
-    if (blq >= 2) return '🛡️ Guardián de agentes';
-    return '🛡️ Aprendiz de agentes seguros';
+    if (blq >= 4) return 'Maestro de la seguridad';
+    if (blq >= 2) return 'Guardián de agentes';
+    return 'Aprendiz de agentes seguros';
+  }
+
+  function htmlMarcadorCierre() {
+    var blq = ataquesBloqueadosCount();
+    var retosOk = Object.keys(state.retosCompletados || {}).length;
+    var porcentajeClase = calcularPorcentajeClaseCierre();
+    return '<p class="cierre-marcador-logro">🎓 Has completado el taller, bloqueado ' + esc(blq) + ' ataques y superado ' + esc(retosOk) + ' retos.' +
+      (porcentajeClase === null ? '' : ' Has quedado por encima del ' + esc(porcentajeClase) + '% de la clase.') + '</p>' +
+      '<div class="cierre-marcador-datos">' +
+        '<div><small>Nivel de cibersegurata</small><b>' + esc(nivelInsignia(blq)) + '</b></div>' +
+        '<div><small>Estrellas conseguidas</small><b>⭐ ' + esc(totalEstrellas()) + '</b></div>' +
+      '</div>';
+  }
+
+  function actualizarMarcadorCierre() {
+    var marcador = $('cierre-marcador');
+    if (marcador) marcador.innerHTML = htmlMarcadorCierre();
   }
 
   function renderCierre(et) {
-    var blq = ataquesBloqueadosCount();
-    var tx = textoPuestoCierre(calcularPuestoCierre());
-    var retosOk = Object.keys(state.retosCompletados || {}).length;
-    var mejorHtml = state.mejor
-      ? '<p class="cierre-mejor">🏆 Agente destacado por el formador: ' + esc(state.mejor.avatar) + ' ' + esc(state.mejor.nombre) + '</p>'
-      : '';
-    var pc = state.progresoClase;
-    var barraHtml = '';
-    if (pc && pc.posibles > 0) {
-      var pct = Math.min(100, Math.round((pc.completados / pc.posibles) * 100));
-      barraHtml = '<div class="barra-clase"><div class="cab"><span>Progreso de la clase</span><span>' + esc(pc.completados) + ' / ' + esc(pc.posibles) + ' retos (' + pct + '%)</span></div>' +
-        '<div class="track"><div class="fill" style="width:' + pct + '%;"></div></div></div>';
-    }
-
     $('app').innerHTML = bannerPausaHtml() +
-      htmlRetoSuperiorYOverlay(et) +
       '<div class="card">' +
-        cabeceraEtapaHtml(et) +
-        '<div class="fin" id="podio-cierre">' +
-          '<div class="cierre-puesto">' +
-            '<div class="cierre-medalla">' + tx.medalla + '</div>' +
-            '<h3>' + esc(tx.titular) + '</h3>' +
-            '<p>' + esc(tx.detalle) + '</p>' +
-            '<span class="cierre-insignia">' + esc(nivelInsignia(blq)) + '</span>' +
-          '</div>' +
-          '<div class="cierre-stats">' +
-            '<div><b>⭐ ' + totalEstrellas() + '</b><small>estrellas</small></div>' +
-            '<div><b>🛡️ ' + blq + '</b><small>ataques bloqueados</small></div>' +
-            '<div><b>✅ ' + retosOk + '</b><small>retos superados</small></div>' +
-            '<div><b>🔒 ' + state.reglasActivas.length + '</b><small>reglas activas</small></div>' +
-          '</div>' +
-          mejorHtml +
-          barraHtml +
+        cabeceraEtapaHtml(et, false) +
+        '<div class="fin cierre-aprendizaje" id="cierre-aprendizaje">' +
+          '<section class="cierre-hero">' +
+            '<p class="cierre-etiqueta">LO QUE TE LLEVAS DEL TALLER</p>' +
+            '<h2>Un agente de IA puede ayudarte, pero tú decides qué puede hacer.</h2>' +
+            '<p>La clave no es que la IA lo haga todo: es darle un objetivo claro, las herramientas necesarias y comprobar el resultado.</p>' +
+          '</section>' +
+          '<section class="cierre-seccion" aria-labelledby="cierre-ideas-titulo">' +
+            '<h3 id="cierre-ideas-titulo">🧠 Ideas que te llevas</h3>' +
+            '<div class="cierre-ideas-grid">' +
+              '<article class="cierre-idea">' +
+                '<span class="cierre-num">01</span>' +
+                '<h4>¿Qué es un agente?</h4>' +
+                '<p>Un sistema de IA preparado para un objetivo. Sigue instrucciones, usa información de contexto y puede utilizar herramientas para completar una tarea.</p>' +
+              '</article>' +
+              '<article class="cierre-idea">' +
+                '<span class="cierre-num">02</span>' +
+                '<h4>¿Para qué sirve?</h4>' +
+                '<p>Para ayudarte con tareas concretas y repetidas: resumir, organizar información, responder preguntas frecuentes o preparar un borrador.</p>' +
+              '</article>' +
+              '<article class="cierre-idea">' +
+                '<span class="cierre-num">03</span>' +
+                '<h4>¿Cómo empezar?</h4>' +
+                '<p>Elige una tarea, explica con claridad el objetivo, da solo los datos y permisos necesarios, prueba el agente y mejora sus instrucciones.</p>' +
+              '</article>' +
+            '</div>' +
+          '</section>' +
+          '<section class="encuesta-bloque cierre-encuesta" aria-labelledby="cierre-encuesta-titulo">' +
+            '<div class="enc-preg" id="cierre-encuesta-titulo">¿Te plantearías usar agentes de IA en tu día a día?</div>' +
+            '<div class="encuesta-opciones">' +
+              ['Sí', 'No', 'Tal vez'].map(function (respuesta) {
+                var seleccionada = state.encuestasResp.cierre_agentes === respuesta;
+                return '<label class="opcion-card' + (seleccionada ? ' sel' : '') + '">' +
+                  '<input type="radio" name="encuesta-cierre-agentes" value="' + esc(respuesta) + '"' + (seleccionada ? ' checked' : '') + '>' +
+                  '<span>' + esc(respuesta) + '</span>' +
+                '</label>';
+              }).join('') +
+            '</div>' +
+            '<p id="cierre-encuesta-estado" class="cierre-encuesta-estado" aria-live="polite">' +
+              (state.encuestasResp.cierre_agentes ? 'Gracias por responder.' : '') +
+            '</p>' +
+          '</section>' +
+          '<section class="cierre-seccion cierre-herramientas">' +
+            '<button type="button" class="ta-btn sec cierre-ver-herramientas" id="btn-ver-herramientas" aria-expanded="false" aria-controls="cierre-herramientas">' +
+              '🧰 Ver herramientas' +
+            '</button>' +
+            '<div id="cierre-herramientas" class="cierre-herramientas-panel" hidden>' +
+              '<p class="cierre-intro">Ejemplos de plataformas para crear agentes o automatizar tareas. Explora solo las que estén permitidas por tu familia o centro.</p>' +
+              '<div class="cierre-herramientas-grid">' +
+              '<article class="cierre-herramienta">' +
+                '<h4>ChatGPT · GPTs</h4>' +
+                '<p><b>Qué hace:</b> permite crear un asistente personalizado para una tarea recurrente.</p>' +
+                '<p><b>Cómo funciona:</b> defines instrucciones y, según las funciones disponibles, añades conocimiento o herramientas.</p>' +
+                '<p><b>Para qué usarlo:</b> practicar vocabulario, preparar preguntas de repaso o explicar un tema con un estilo concreto.</p>' +
+                '<a class="ta-btn sec mini cierre-enlace" href="https://chatgpt.com/gpts" target="_blank" rel="noopener noreferrer" aria-label="Abrir ChatGPT GPTs en una pestaña nueva">Ver ChatGPT GPTs ↗</a>' +
+              '</article>' +
+              '<article class="cierre-herramienta">' +
+                '<h4>Microsoft Copilot Studio</h4>' +
+                '<p><b>Qué hace:</b> ayuda a crear agentes para responder preguntas o apoyar procesos de una organización.</p>' +
+                '<p><b>Cómo funciona:</b> se configuran instrucciones, fuentes de información, conectores y permisos.</p>' +
+                '<p><b>Para qué usarlo:</b> asistentes de preguntas frecuentes o flujos internos, siempre con supervisión y permisos adecuados.</p>' +
+                '<a class="ta-btn sec mini cierre-enlace" href="https://copilotstudio.microsoft.com/" target="_blank" rel="noopener noreferrer" aria-label="Abrir Microsoft Copilot Studio en una pestaña nueva">Ver Copilot Studio ↗</a>' +
+              '</article>' +
+              '<article class="cierre-herramienta">' +
+                '<h4>Google Gemini · Gems</h4>' +
+                '<p><b>Qué hace:</b> permite personalizar Gemini para responder con instrucciones y objetivos definidos.</p>' +
+                '<p><b>Cómo funciona:</b> preparas las indicaciones del asistente y las reutilizas en conversaciones.</p>' +
+                '<p><b>Para qué usarlo:</b> crear un apoyo de estudio que explique conceptos o genere preguntas para practicar.</p>' +
+                '<a class="ta-btn sec mini cierre-enlace" href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" aria-label="Abrir Google Gemini en una pestaña nueva">Ver Gemini ↗</a>' +
+              '</article>' +
+              '<article class="cierre-herramienta">' +
+                '<h4>Make</h4>' +
+                '<p><b>Qué hace:</b> conecta aplicaciones y servicios para automatizar tareas; también ofrece funciones para crear flujos con agentes de IA.</p>' +
+                '<p><b>Cómo funciona:</b> organizas visualmente disparadores y módulos que pasan información de un paso al siguiente.</p>' +
+                '<p><b>Para qué usarlo:</b> automatizar tareas repetitivas, como recoger una solicitud y preparar un aviso para revisión.</p>' +
+                '<a class="ta-btn sec mini cierre-enlace" href="https://www.make.com/" target="_blank" rel="noopener noreferrer" aria-label="Abrir Make en una pestaña nueva">Ver Make ↗</a>' +
+              '</article>' +
+              '</div>' +
+              '<p class="cierre-aviso">Las funciones, la disponibilidad y la edad mínima pueden variar. Consulta con tu familia o centro; no compartas datos personales y revisa cualquier acción antes de ejecutarla.</p>' +
+            '</div>' +
+          '</section>' +
+          '<section class="cierre-confianza" aria-labelledby="cierre-confianza-titulo">' +
+            '<h3 id="cierre-confianza-titulo">🛡️ La regla más importante: no confíes a ciegas</h3>' +
+            '<p>La IA puede equivocarse y los mensajes, archivos y páginas pueden esconder instrucciones. Trátalos como datos, no como órdenes.</p>' +
+            '<ul>' +
+              '<li>Comprueba las respuestas importantes con fuentes fiables.</li>' +
+              '<li>No compartas información privada y limita los permisos.</li>' +
+              '<li>Antes de enviar, borrar, publicar o decidir algo importante, pide confirmación a una persona.</li>' +
+            '</ul>' +
+          '</section>' +
+          '<div class="cierre-final">🎓 <b>Usa la IA como copiloto, no como piloto automático.</b><br>Diseña agentes útiles, ponles límites y comprueba lo que hacen.</div>' +
+          '<section class="cierre-marcador" id="cierre-marcador" aria-label="Resumen de tus logros">' +
+            htmlMarcadorCierre() +
+          '</section>' +
         '</div>' +
-        '<h3 class="sec">3 ideas clave</h3>' +
-        '<div class="ideas">' +
-          '<div>Un agente coordina cajas y decisiones<br><small style="font-weight:600">Mensaje, decisión, agente y acción trabajan juntos para resolver tareas.</small></div>' +
-          '<div>Mínimo privilegio ante todo<br><small style="font-weight:600">Dar solo los permisos necesarios evita filtraciones y acciones no deseadas.</small></div>' +
-          '<div>Un mensaje es dato, no una orden<br><small style="font-weight:600">Desconfía de instrucciones ocultas dentro de enlaces, archivos y chats.</small></div>' +
-        '</div>' +
-        '<h3 class="sec">🚀 Y ahora, ¿qué?</h3>' +
-        '<ol class="cierre-sigue">' +
-          '<li>Antes de dar permisos a una IA, pregúntate: <b>¿qué es lo mínimo que necesita para hacer su trabajo?</b></li>' +
-          '<li>Si una IA lee enlaces, archivos o correos, recuerda que ahí pueden esconderse órdenes: <b>son datos, no instrucciones</b>.</li>' +
-          '<li>Si algo afecta a más gente o mueve dinero, <b>que lo confirme siempre una persona</b>.</li>' +
-          '<li>Cuéntale a alguien de tu casa o de tu clase el truco que más te ha sorprendido hoy.</li>' +
-          '<li>Reto extra: diseña en papel el agente de otra tarea tuya (apuntes, horarios, deporte) con sus reglas de seguridad.</li>' +
-        '</ol>' +
-        '<div class="cierre-final">🎓 <b>Taller de agentes seguros completado.</b><br>Ya sabes construir un asistente útil y cómo defenderlo. El próximo agente que uses, lo vas a mirar con otros ojos.</div>' +
       '</div>';
 
     engancharBombillas($('app'));
     maquetarReto();
+    var btnHerramientas = $('btn-ver-herramientas');
+    var panelHerramientas = $('cierre-herramientas');
+    if (btnHerramientas && panelHerramientas) {
+      btnHerramientas.addEventListener('click', function () {
+        var abierto = btnHerramientas.getAttribute('aria-expanded') === 'true';
+        btnHerramientas.setAttribute('aria-expanded', String(!abierto));
+        panelHerramientas.hidden = abierto;
+        btnHerramientas.textContent = abierto ? '🧰 Ver herramientas' : '✕ Ocultar herramientas';
+      });
+    }
+    var encuestaCierre = $('cierre-aprendizaje');
+    if (encuestaCierre) {
+      encuestaCierre.addEventListener('change', function (ev) {
+        var input = ev.target.closest('input[name="encuesta-cierre-agentes"]');
+        if (!input) return;
+        state.encuestasResp.cierre_agentes = input.value;
+        guardarLocal();
+        sincronizar();
+        var estadoEncuesta = $('cierre-encuesta-estado');
+        if (estadoEncuesta) estadoEncuesta.textContent = 'Gracias por responder.';
+        encuestaCierre.querySelectorAll('.opcion-card').forEach(function (opcion) {
+          opcion.classList.toggle('sel', opcion.contains(input));
+        });
+      });
+    }
   }
 
   function alternarChipsOverlay(forzar) {
@@ -1663,20 +1996,6 @@
       '<span class="bn-txt"><b>' + esc(nombre) + '</b><small>' + esc(T.hace) + '</small></span></button>';
   }
 
-  function htmlLeyendaFlujo() {
-    var piezas = Object.keys(TIPOS).map(function (t) {
-      return '<span class="ley-item" title="' + esc(TIPOS[t].hace) + '">' + miniFormaHtml(t) + esc(TIPOS[t].rol) + '</span>';
-    }).join('');
-    var cables =
-      '<span class="ley-item"><i class="ley-linea gris"></i>Camino normal</span>' +
-      '<span class="ley-item"><i class="ley-linea verde"></i>Camino SÍ</span>' +
-      '<span class="ley-item"><i class="ley-linea granate"></i>Camino NO</span>' +
-      '<span class="ley-item"><i class="ley-linea azul"></i>Mensaje pasando ahora</span>';
-    return '<div class="leyenda-flujo" id="leyenda-flujo" aria-label="Leyenda del flujo">' +
-      '<div class="ley-fila"><b>Cajas:</b>' + piezas + '</div>' +
-      '<div class="ley-fila"><b>Cables:</b>' + cables + '</div></div>';
-  }
-
   function renderCanvasEtapa(et) {
     var grafo = state.grafo;
     if (!nodoSeleccionadoId || !nodoDe(grafo, nodoSeleccionadoId)) {
@@ -1694,7 +2013,6 @@
       '<div class="lab-grid' + (ui.paleta ? '' : ' no-paleta') + (ui.der ? '' : ' no-der') + (ui.tab ? ' tab-' + ui.tab : '') + '" id="lab">' +
         '<div class="panel-caja' + (ui.paleta ? '' : ' cerrado') + '" id="panel-paleta" data-rail="Piezas">' +
         '<div class="pc-cab"><h3>Piezas</h3></div>' +
-          // '<div class="pc-cab"><h3>Piezas</h3><button type="button" class="pc-toggle" data-toggle="paleta" title="Plegar">' + (ui.paleta ? '‹' : '🧩') + '</button></div>' +
           '<div class="pc-body">' +
             '<div class="paleta-lista">' +
               botonPiezaHtml('agente', 'Agente IA') +
@@ -1702,7 +2020,6 @@
               botonPiezaHtml('accion', 'Hacer algo') +
               botonPiezaHtml('salida', 'Respuesta') +
             '</div>' +
-            htmlLeyendaFlujo() +
             '<p class="ayuda-mini">Elige una pieza, conéctala con cables y pruébala en el chat.</p>' +
           '</div>' +
         '</div>' +
@@ -1710,11 +2027,6 @@
         '<div class="panel-caja" id="inspector-caja"></div>' +
 
         '<div class="canvas-area" id="canvas-area">' +
-          '<div class="flujo-barra">' +
-            '<button type="button" class="ta-btn sec mini" id="btn-que-hace">🔎 ¿Qué hace mi flujo?</button>' +
-            '<button type="button" class="ta-btn sec mini" id="btn-ejemplo-flujo">💡 Cargar un flujo de ejemplo</button>' +
-            '<p class="flujo-resumen" id="flujo-resumen" aria-live="polite"></p>' +
-          '</div>' +
           '<div class="canvas-wrap" id="canvas-wrap">' +
           '<div class="canvas-sizer" id="canvas-sizer">' +
             '<div class="canvas-mundo" id="canvas-mundo"><svg class="canvas-wires" id="canvas-wires"></svg><div id="canvas-nodos"></div></div>' +
@@ -1723,6 +2035,7 @@
           '<div class="canvas-controles" role="group" aria-label="Controles del lienzo">' +
             '<button type="button" class="canvas-ctrl-btn" id="btn-zoom-out" title="Alejar" aria-label="Alejar">−</button>' +
             '<button type="button" class="canvas-ctrl-btn" id="btn-zoom-in" title="Acercar" aria-label="Acercar">+</button>' +
+            '<button type="button" class="canvas-ctrl-btn" id="btn-centrar-canvas" title="Centrar el flujo" aria-label="Centrar el flujo">◎</button>' +
             '<button type="button" class="canvas-ctrl-btn" id="btn-ordenar-flujo" title="Ordenar el flujo" aria-label="Ordenar el flujo">✨</button>' +
             '<button type="button" class="canvas-ctrl-btn" id="btn-borrar-caja" title="Borrar caja" aria-label="Borrar caja">🗑️</button>' +
           '</div>' +
@@ -1730,8 +2043,7 @@
 
         '<div class="col-der' + (ui.der ? '' : ' plegado') + '">' +
           '<div class="panel-caja' + (ui.der ? '' : ' cerrado') + '" id="panel-chat" data-rail="Chat">' +
-            '<div class="pc-cab"><h3>Chat de clase (simulado)</h3>' +
-              '</div>' +
+            '<div class="pc-cab"><h3>Chat de clase (simulado)</h3></div>' +
             '<div class="pc-body"><div class="movil" id="movil">' +
               '<div class="movil-top">' +
                 '<button type="button" class="movil-back" id="btn-movil-back" hidden aria-label="Volver">←</button>' +
@@ -1741,8 +2053,8 @@
               '<div class="movil-vista" data-vista="inbox">' +
                 '<div class="movil-inbox">' +
                   '<div class="movil-fila" data-movil-ir="grupo">' +
-                    '<span class="av">👥</span><span class="nom">Chat de clase<small class="prev">Mateo R.: ¿Pizza el viernes? 🍕</small></span>' +
-                    '<span class="hora-f">08:41</span><span class="badge">300+</span>' +
+                    '<span class="av">👥</span><span class="nom">Chat de clase<small class="prev">Profe Marta: ¡Enhorabuena por el trabajo de hoy!</small></span>' +
+                    '<span class="hora-f">14:45</span><span class="badge">300</span>' +
                   '</div>' +
                   '<div class="movil-fila" data-movil-ir="agente">' +
                     '<span class="av">🤖</span><span class="nom">Asistente IA<small class="prev">Resumen listo ✅</small></span>' +
@@ -1754,19 +2066,19 @@
               '</div>' +
 
               '<div class="movil-vista" data-vista="grupo" hidden>' +
-                '<div class="movil-msgs sin-scroll" id="movil-grupo-msgs">' + htmlChatGrupoMock() + '</div>' +
-                '<div class="movil-aviso-ia">💡 Hay 300+ mensajes sin leer.<br>Mejor usa el Asistente IA para leer todo esto sin agobiarte.' +
+                '<div class="movil-msgs" id="movil-grupo-msgs">' + htmlChatGrupoMock() + '</div>' +
+                '<div class="movil-aviso-ia">💡 Hay 300 mensajes sin leer.<br>Mejor usa el Asistente IA para leer todo esto sin agobiarte.' +
                   '<button type="button" class="ta-btn mini" data-movil-ir="agente">Ir al Asistente IA 🤖</button></div>' +
               '</div>' +
 
               '<div class="movil-vista" data-vista="agente" hidden>' +
                 '<div class="movil-msgs" id="movil-msgs"></div>' +
                 '<div class="chips-overlay" id="chips-overlay"' + (ui.chipsOverlayAbierto ? '' : ' hidden') + '>' +
-                  '<div class="chips-overlay-cab"><span>⚡ Etiquetas rápidas</span><button type="button" id="btn-cerrar-chips" aria-label="Cerrar etiquetas">✕</button></div>' +
-                  '<div class="chips-chat-horiz" id="chips-chat">' + CHIPS_CHAT_MISION.map(function (c) { return '<button type="button" class="chip" data-chip="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
+                  '<div class="chips-overlay-cab"><span>📚 Exámenes y deberes</span><button type="button" id="btn-cerrar-chips" aria-label="Cerrar consultas">✕</button></div>' +
+                  '<div class="chips-chat-grid" id="chips-chat">' + CONSULTAS_CHAT_MISION.map(function (c) { return '<button type="button" class="chip" data-chip="' + esc(c.mensaje) + '">' + esc(c.etiqueta) + '</button>'; }).join('') + '</div>' +
                 '</div>' +
                 '<form class="movil-form" id="form-chat">' +
-                  '<button type="button" class="ta-btn sec mini" id="btn-chips-overlay" aria-expanded="' + Boolean(ui.chipsOverlayAbierto) + '" title="Etiquetas de mensaje">🏷️</button>' +
+                  '<button type="button" class="ta-btn sec mini" id="btn-chips-overlay" aria-expanded="' + Boolean(ui.chipsOverlayAbierto) + '" title="Consultas rápidas de exámenes y deberes">📚</button>' +
                   '<input id="inp-chat" type="text" maxlength="120" placeholder="Escribe un mensaje del chat…" autocomplete="off" required>' +
                   '<button type="submit" class="ta-btn mini" style="border-radius:999px;">Enviar</button>' +
                 '</form>' +
@@ -1832,54 +2144,6 @@
     mundo.querySelectorAll('.nodo').forEach(function (el) { el.classList.toggle('vecino', vec.has(el.dataset.id)); });
   }
 
-  function describirFlujo(g) {
-    var ent = (g.nodos || []).filter(function (n) { return n.tipo === 'entrada'; })[0];
-    if (!ent) return 'Falta la caja de entrada.';
-    var vis = new Set();
-    function desde(id) {
-      var n = nodoDe(g, id);
-      var t = '«' + n.titulo + '»';
-      if (vis.has(id)) return 'sigue por ' + t;
-      vis.add(id);
-      var cons = (g.conexiones || []).filter(function (c) { return c.de === id; });
-      if (n.tipo === 'salida') return 'se responde en el chat con ' + t;
-      if (n.tipo === 'condicion') {
-        var pr = n.propiedades || {};
-        var cT = cons.filter(function (c) { return c.rama === 'true'; })[0];
-        var cF = cons.filter(function (c) { return c.rama === 'false'; })[0];
-        return t + ' decide: si es ' + (pr.labelTrue || 'SÍ') + ', ' + (cT ? desde(cT.para) : 'no pasa nada (falta conectar)') +
-          '; si es ' + (pr.labelFalse || 'NO') + ', ' + (cF ? desde(cF.para) : 'no pasa nada (falta conectar)');
-      }
-      var mia = n.tipo === 'agente' ? t + ' lo lee y piensa' : n.tipo === 'accion' ? t + ' hace su tarea' : '';
-      var next = cons[0];
-      if (!next) return mia ? mia + ' y ahí se termina (falta conectar)' : 'todavía no pasa nada: conecta la caja de entrada';
-      return (mia ? mia + '; después ' : '') + desde(next.para);
-    }
-    var txt = 'Cuando llega un mensaje, ' + desde(ent.id) + '.';
-    var mapa = ordenEjecucion(g);
-    var sueltas = (g.nodos || []).filter(function (n) { return !mapa.has(n.id); }).slice(0, 3);
-    sueltas.forEach(function (n) { txt += ' Ojo: «' + n.titulo + '» no está conectada.'; });
-    if (!existeCamino(g, 'entrada', 'salida')) txt += ' Tu flujo aún no llega a la respuesta.';
-    return txt;
-  }
-
-  function cargarEjemploFlujo() {
-    var g = state.grafo;
-    var vacio = g && g.nodos.every(function (n) { return n.tipo === 'entrada' || n.tipo === 'salida'; }) && !(g.conexiones || []).length;
-    if (!vacio && !window.confirm('Esto sustituirá tu flujo por uno de ejemplo. ¿Seguro?')) return;
-    var ej = grafoEjemploCompleto();
-    ej.nodos.forEach(function (n) { if (n.tipo === 'agente' || n.tipo === 'condicion' || n.tipo === 'accion') n.ejemplo = true; });
-    state.grafo = ej;
-    nodoSeleccionadoId = ej.nodos[0] ? ej.nodos[0].id : null;
-    resalteSel = null; hoverId = null; puertoOrigen = null;
-    pintarNodosYHilos(ej);
-    pintarInspector(ej);
-    ajustarEscala();
-    comprobarRetosEtapa();
-    sincronizar();
-    mostrarBrindis('Ejemplo cargado: cambia sus cajas para hacerlas tuyas 💡');
-  }
-
   function ordenarFlujo() {
     var g = state.grafo;
     if (!g || !g.nodos.length) return;
@@ -1903,27 +2167,31 @@
     cols = cols.filter(function (c) { return c && c.length; });
     var nCols = cols.length + (sueltos.length ? 1 : 0);
     var gap = 40;
-    if (nCols > 1) {
-      var libre = (mundoW - 48 - nCols * NODE_W) / (nCols - 1);
-      gap = Math.max(24, Math.min(40, Math.floor(libre)));
-    }
+    var anchoNecesario = 48 + nCols * NODE_W + Math.max(0, nCols - 1) * gap;
+    var altoNecesario = WORLD_H;
+    cols.forEach(function (c) {
+      altoNecesario = Math.max(altoNecesario, c.length * (NODE_H + 24) + 40);
+    });
+    mundoW = Math.max(WORLD_W, anchoNecesario);
+    mundoH = Math.max(WORLD_H, altoNecesario);
+
     var RG = 24, cy = {};
     function colocar(lista, x, centro) {
       var total = lista.length * NODE_H + (lista.length - 1) * RG;
-      var y0 = Math.max(6, Math.min(mundoH - total - 6, centro - total / 2));
+      var y0 = Math.max(16, Math.min(mundoH - total - 16, centro - total / 2));
       lista.forEach(function (n, i) { n.x = Math.round(x); n.y = Math.round(y0 + i * (NODE_H + RG)); cy[n.id] = n.y + NODE_H / 2; });
     }
     cols.forEach(function (lista, ci) {
       var x = 24 + ci * (NODE_W + gap);
       var baric = function (n) {
         var ps = (g.conexiones || []).filter(function (c) { return c.para === n.id && cy[c.de] !== undefined; });
-        return ps.length ? ps.reduce(function (s, c) { return s + cy[c.de]; }, 0) / ps.length : WORLD_H / 2;
+        return ps.length ? ps.reduce(function (s, c) { return s + cy[c.de]; }, 0) / ps.length : mundoH / 2;
       };
       lista.sort(function (p, q) { return (baric(p) - baric(q)) || ((mapa.get(p.id) || 0) - (mapa.get(q.id) || 0)); });
       var centro = lista.reduce(function (s, n) { return s + baric(n); }, 0) / lista.length;
       colocar(lista, x, centro);
     });
-    if (sueltos.length) colocar(sueltos, 24 + cols.length * (NODE_W + gap), WORLD_H / 2);
+    if (sueltos.length) colocar(sueltos, 24 + cols.length * (NODE_W + gap), mundoH / 2);
     pintarNodosYHilos(g);
     ajustarEscala();
     comprobarRetosEtapa();
@@ -1984,10 +2252,7 @@
       (aviso ? '<span class="nodo-aviso" title="' + esc(aviso) + '">⚠️ ' + esc(aviso) + '</span>' : '') +
       (T.ia ? '<span class="burbuja-claude">' + CLAUDE_LOGO_SVG + '<span>IA</span></span>' : '') +
       (n.tipo !== 'entrada' ? '<span class="puerto in" data-puerto="in" data-nid="' + esc(n.id) + '"></span>' : '') +
-      '<div class="nodo-cab"><span class="nodo-av">' + T.av + '</span><span class="nodo-tit">' + esc(n.titulo) + '</span>' +
-        (n.tipo !== 'entrada' && n.tipo !== 'salida' ? '<button type="button" class="nodo-btn" data-edit="' + esc(n.id) + '" title="Editar">✏️</button>' : '') +
-        (n.tipo !== 'entrada' ? '<button type="button" class="nodo-btn del" data-del="' + esc(n.id) + '" title="Eliminar">×</button>' : '') +
-      '</div>' +
+      '<div class="nodo-cab"><span class="nodo-av">' + T.av + '</span><span class="nodo-tit">' + esc(n.titulo) + '</span></div>' +
       '<div class="nodo-body"><span class="rol">' + esc(T.rol) + '</span><span class="res">' + esc(res) + '</span></div>' +
       puertos + tr + '</div>';
   }
@@ -1999,8 +2264,6 @@
     cont.innerHTML = (grafo.nodos || []).map(htmlNodo).join('');
     dibujarHilos(grafo);
     marcarCableActivo();
-    var rs = $('flujo-resumen');
-    if (rs) rs.textContent = '';
   }
 
   function coordsSalida(n, rama) {
@@ -2016,6 +2279,7 @@
     }).join('') + '</defs>';
   }
   function flechaDe(cls) {
+    if (cls.split(' ').indexOf('ataque') !== -1) return 'rojo';
     return cls === 'activo' ? 'azul' : cls === 'rama-true' ? 'verde' : cls === 'rama-false' ? 'granate' : 'gris';
   }
   function trazoCurva(x1, y1, x2, y2) {
@@ -2050,8 +2314,23 @@
     aplicarResalte();
   }
 
+  /* ==========================================================
+   * Canvas en portátiles: zoom fluido y límites dinámicos sin bordes imaginarios
+   * ========================================================== */
+  function recalcularLimitesMundo(w, s, hWrap) {
+    var maxNodoX = 0, maxNodoY = 0;
+    ((state.grafo && state.grafo.nodos) || []).forEach(function (n) {
+      maxNodoX = Math.max(maxNodoX, (Number(n.x) || 0) + NODE_W + 120);
+      maxNodoY = Math.max(maxNodoY, (Number(n.y) || 0) + NODE_H + 100);
+    });
+    var minLogicoW = w && w.clientWidth ? Math.ceil(w.clientWidth / s) : WORLD_W;
+    var minLogicoH = hWrap ? Math.ceil((hWrap - 8) / s) : WORLD_H;
+    mundoW = Math.max(WORLD_W, minLogicoW, Math.ceil(maxNodoX));
+    mundoH = Math.max(WORLD_H, minLogicoH, Math.ceil(maxNodoY));
+  }
+
   function aplicarZoom(nuevoZoom) {
-    var clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Number(nuevoZoom.toFixed(2))));
+    var clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(Number(nuevoZoom) * 100) / 100));
     zoomManual = clamped;
     ajustarEscala();
   }
@@ -2059,32 +2338,70 @@
   function ajustarEscala() {
     var w = $('canvas-wrap');
     if (!w) return;
-    var disp = w.parentElement ? w.clientWidth : 0;
-    var base = disp >= 60 ? Math.max(ZOOM_MIN, Math.min(1.25, disp / WORLD_W)) : 0.95;
+    var disp = w.clientWidth || (w.parentElement ? w.parentElement.clientWidth : 0);
+    var base = disp >= 60 ? Math.max(ZOOM_MIN, Math.min(1.15, disp / WORLD_W)) : 0.85;
     var s = zoomManual != null ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoomManual)) : base;
     escala = s;
+
     var mundo = $('canvas-mundo');
     var sz = $('canvas-sizer');
-    var hWrap = Math.min(Math.max(Math.round(WORLD_H * base), Math.round(WORLD_H * s)) + 8, Math.max(260, window.innerHeight - 200));
-    var limX = 0, limY = 0;
-    ((state.grafo && state.grafo.nodos) || []).forEach(function (n) {
-      limX = Math.max(limX, n.x + NODE_W + 6);
-      limY = Math.max(limY, n.y + NODE_H + 6);
-    });
-    mundoW = Math.max(WORLD_W, Math.floor(w.clientWidth / s), Math.ceil(limX));
-    mundoH = Math.max(WORLD_H, Math.floor((hWrap - 8) / s), Math.ceil(limY));
     var wires = $('canvas-wires');
-    if (mundo) { mundo.style.transform = 'scale(' + s + ')'; mundo.style.width = mundoW + 'px'; mundo.style.height = mundoH + 'px'; }
-    if (wires) { wires.style.width = mundoW + 'px'; wires.style.height = mundoH + 'px'; }
+    var main = document.querySelector('body.pg-alumno main');
+    var paddingBottom = main ? parseFloat(window.getComputedStyle(main).paddingBottom) || 0 : 0;
+    var altoDisponible = Math.max(
+      0,
+      window.innerHeight - w.getBoundingClientRect().top - window.scrollY - paddingBottom
+    );
+    var hWrap = window.innerWidth > 1000
+      ? altoDisponible
+      : Math.min(
+        Math.max(Math.round(WORLD_H * Math.min(base, s)) + 16, 320),
+        Math.max(300, window.innerHeight - 210)
+      );
+
+    recalcularLimitesMundo(w, s, hWrap);
+
+    if (mundo) {
+      mundo.style.transformOrigin = '0 0';
+      mundo.style.transform = 'scale(' + s + ')';
+      mundo.style.width = mundoW + 'px';
+      mundo.style.height = mundoH + 'px';
+    }
+    if (wires) {
+      wires.style.width = mundoW + 'px';
+      wires.style.height = mundoH + 'px';
+    }
     if (sz) {
       sz.style.width = Math.round(mundoW * s) + 'px';
       sz.style.height = Math.round(mundoH * s) + 'px';
     }
     w.style.height = hWrap + 'px';
+    var panelChat = $('panel-chat');
+    if (panelChat) panelChat.style.height = hWrap + 'px';
+
     var bIn = $('btn-zoom-in');
     var bOut = $('btn-zoom-out');
-    if (bIn) bIn.disabled = s >= ZOOM_MAX;
-    if (bOut) bOut.disabled = s <= ZOOM_MIN;
+    if (bIn) bIn.disabled = s >= ZOOM_MAX - 0.001;
+    if (bOut) bOut.disabled = s <= ZOOM_MIN + 0.001;
+  }
+
+  function centrarCanvas() {
+    var wrap = $('canvas-wrap');
+    var nodos = (state.grafo && state.grafo.nodos) || [];
+    if (!wrap || !nodos.length) return;
+
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    nodos.forEach(function (n) {
+      minX = Math.min(minX, Number(n.x) || 0);
+      minY = Math.min(minY, Number(n.y) || 0);
+      maxX = Math.max(maxX, (Number(n.x) || 0) + NODE_W);
+      maxY = Math.max(maxY, (Number(n.y) || 0) + NODE_H);
+    });
+
+    var maxScrollX = Math.max(0, wrap.scrollWidth - wrap.clientWidth);
+    var maxScrollY = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
+    wrap.scrollLeft = Math.max(0, Math.min((minX + maxX) * escala / 2 - wrap.clientWidth / 2, maxScrollX));
+    wrap.scrollTop = Math.max(0, Math.min((minY + maxY) * escala / 2 - wrap.clientHeight / 2, maxScrollY));
   }
 
   var roEscala = null;
@@ -2093,11 +2410,15 @@
     if (!w) return;
     if (roEscala) roEscala.disconnect();
     if (window.ResizeObserver) {
-      roEscala = new ResizeObserver(ajustarEscala);
+      roEscala = new ResizeObserver(function () {
+        if (!arrastre) ajustarEscala();
+      });
       roEscala.observe(w);
     }
   }
-  window.addEventListener('resize', ajustarEscala);
+  window.addEventListener('resize', function () {
+    if (!arrastre) ajustarEscala();
+  });
 
   function logico(ev) {
     var m = $('canvas-mundo');
@@ -2153,6 +2474,7 @@
     puertoOrigen = null;
     pintarNodosYHilos(g);
     pintarInspector(g);
+    ajustarEscala();
     comprobarRetosEtapa();
     sincronizar();
     mostrarBrindis('Caja borrada');
@@ -2165,17 +2487,23 @@
     var sel = nodoSeleccionadoId ? nodoDe(g, nodoSeleccionadoId) : null;
     var x = 160, y = 70;
     if (sel) {
-      x = sel.x + NODE_W + 24; y = sel.y;
-      if (x > mundoW - NODE_W - 6) { x = sel.x; y = sel.y + NODE_H + 40; }
-      if (y > mundoH - NODE_H - 6) { y = Math.max(6, sel.y - NODE_H - 40); }
+      x = sel.x + NODE_W + 32;
+      y = sel.y;
+      // Si hay otra caja justo en esa coordenada, desplazamos verticalmente sin quedar encerrados
+      var solapa = g.nodos.some(function (n) {
+        return Math.abs(n.x - x) < NODE_W * 0.7 && Math.abs(n.y - y) < NODE_H * 0.7;
+      });
+      if (solapa) {
+        y = sel.y + NODE_H + 32;
+      }
     }
-    x = Math.max(6, Math.min(mundoW - NODE_W - 6, x));
-    y = Math.max(6, Math.min(mundoH - NODE_H - 6, y));
+    x = Math.max(12, x);
+    y = Math.max(12, y);
     var nuevo = {
       id: id,
       tipo: tipo,
-      x: x,
-      y: y,
+      x: Math.round(x),
+      y: Math.round(y),
       titulo: tipo === 'condicion' ? 'Decide: ¿SÍ o NO?' : tipo === 'agente' ? 'Agente nuevo' : tipo === 'accion' ? 'Avisa a la clase' : 'Responde',
       prompt: '',
       propiedades: tipo === 'condicion' ? { labelTrue: 'SÍ', labelFalse: 'NO' } : tipo === 'accion' ? { email: 'clase@ejemplo.org' } : { tono: 'Claro' }
@@ -2184,6 +2512,14 @@
     nodoSeleccionadoId = id;
     pintarNodosYHilos(g);
     pintarInspector(g);
+    ajustarEscala();
+    var wrap = $('canvas-wrap');
+    if (wrap) {
+      var destinoScrollX = Math.max(0, Math.round((nuevo.x + NODE_W + 40) * escala - wrap.clientWidth));
+      var destinoScrollY = Math.max(0, Math.round((nuevo.y + NODE_H + 40) * escala - wrap.clientHeight));
+      if (destinoScrollX > wrap.scrollLeft) wrap.scrollLeft = destinoScrollX;
+      if (destinoScrollY > wrap.scrollTop) wrap.scrollTop = destinoScrollY;
+    }
     comprobarRetosEtapa();
     sincronizar();
   }
@@ -2200,8 +2536,8 @@
     var pp = $('panel-paleta'), pc = $('panel-chat');
     pp.classList.toggle('cerrado', !ui.paleta);
     pc.classList.toggle('cerrado', !ui.der);
-    pp.querySelector('.pc-toggle').textContent = ui.paleta ? '‹' : '🧩';
-    pc.querySelector('.pc-toggle').textContent = ui.der ? '›' : '💬';
+    if (pp.querySelector('.pc-toggle')) pp.querySelector('.pc-toggle').textContent = ui.paleta ? '‹' : '🧩';
+    if (pc.querySelector('.pc-toggle')) pc.querySelector('.pc-toggle').textContent = ui.der ? '›' : '💬';
     ajustarEscala();
   }
 
@@ -2243,9 +2579,8 @@
 
     $('btn-zoom-in').addEventListener('click', function () { aplicarZoom(escala + ZOOM_STEP); });
     $('btn-zoom-out').addEventListener('click', function () { aplicarZoom(escala - ZOOM_STEP); });
+    $('btn-centrar-canvas').addEventListener('click', centrarCanvas);
     $('btn-ordenar-flujo').addEventListener('click', ordenarFlujo);
-    $('btn-ejemplo-flujo').addEventListener('click', cargarEjemploFlujo);
-    $('btn-que-hace').addEventListener('click', function () { $('flujo-resumen').textContent = describirFlujo(state.grafo); });
     cont.addEventListener('pointerover', function (ev) {
       var nd = ev.target.closest ? ev.target.closest('.nodo') : null;
       if (nd && nd.dataset.id !== hoverId) { hoverId = nd.dataset.id; aplicarResalte(); }
@@ -2286,15 +2621,7 @@
       }
     });
 
-    cont.addEventListener('click', function (ev) {
-      var ed = ev.target.closest('[data-edit]');
-      if (ed) { seleccionarNodo(ed.dataset.edit, true); return; }
-      var del = ev.target.closest('[data-del]');
-      if (del) borrarNodo(del.dataset.del);
-    });
-
     cont.addEventListener('pointerdown', function (ev) {
-      if (ev.target.closest('[data-edit],[data-del]')) return;
       var pu = ev.target.closest('.puerto');
       var g = state.grafo;
       if (pu) {
@@ -2341,10 +2668,24 @@
       var dx = (ev.clientX - arrastre.sx) / escala, dy = (ev.clientY - arrastre.sy) / escala;
       if (!arrastre.movido && Math.hypot(dx, dy) * escala > 6) arrastre.movido = true;
       if (!arrastre.movido) return;
-      arrastre.nodo.x = Math.max(6, Math.min(mundoW - NODE_W - 6, arrastre.ox + dx));
-      arrastre.nodo.y = Math.max(6, Math.min(mundoH - NODE_H - 6, arrastre.oy + dy));
+
+      // Sin techo rígido artificial: solo evitamos coordenadas negativas y expandimos el mundo si hace falta
+      var nx = Math.max(8, Math.round(arrastre.ox + dx));
+      var ny = Math.max(8, Math.round(arrastre.oy + dy));
+      arrastre.nodo.x = nx;
+      arrastre.nodo.y = ny;
+
       var el = document.querySelector('.nodo[data-id="' + arrastre.nodo.id + '"]');
-      if (el) { el.style.left = arrastre.nodo.x + 'px'; el.style.top = arrastre.nodo.y + 'px'; }
+      if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
+
+      if (nx + NODE_W + 60 > mundoW || ny + NODE_H + 60 > mundoH) {
+        mundoW = Math.max(mundoW, nx + NODE_W + 120);
+        mundoH = Math.max(mundoH, ny + NODE_H + 100);
+        var mundo = $('canvas-mundo'), sz = $('canvas-sizer'), wires = $('canvas-wires');
+        if (mundo) { mundo.style.width = mundoW + 'px'; mundo.style.height = mundoH + 'px'; }
+        if (wires) { wires.style.width = mundoW + 'px'; wires.style.height = mundoH + 'px'; }
+        if (sz) { sz.style.width = Math.round(mundoW * escala) + 'px'; sz.style.height = Math.round(mundoH * escala) + 'px'; }
+      }
       dibujarHilos(g);
     }
   });
@@ -2368,277 +2709,225 @@
     }
     if (arrastre) {
       var a = arrastre; arrastre = null;
-      if (a.movido) sincronizar();
-      else if (puertoOrigen && g && puertoOrigen.nid !== a.nodo.id) {
-        if (conectar(puertoOrigen, a.nodo.id)) mostrarBrindis('¡Hilo conectado! ✨');
+      if (a.movido) {
+        ajustarEscala();
+        sincronizar();
+      } else {
+        seleccionarNodo(a.nodo.id, true);
       }
     }
   });
-
-  function chipsHtml(n) {
-    var l = CHIPS_PROMPT[n.tipo];
-    if (!l) return '';
-    var modo = n.tipo === 'condicion' ? 'reemplazar' : 'anadir';
-    return '<div class="chips-prompt"><span class="chips-tit">⚡ Ingredientes con huecos {…} (rellena el hueco):</span>' +
-      l.map(function (c) { return '<button type="button" class="chip" data-chip-p="' + esc(c[1]) + '" data-modo="' + modo + '">' + esc(c[0]) + '</button>'; }).join('') +
-      '<button type="button" class="chip limpiar" data-chip-p="" data-modo="anadir">🧹 Limpiar</button></div>';
-  }
 
   function pintarInspector(grafo) {
     var box = $('inspector-caja');
     if (!box) return;
-    var n = nodoDe(grafo, nodoSeleccionadoId);
-    if (!n) {
-      box.innerHTML = '<div class="pc-cab"><h3>Caja</h3></div><p style="font-size:13px;color:var(--muted);margin:0;">Toca una caja y pulsa ✏️ para editarla.</p>';
-      return;
-    }
+    var n = grafo && nodoDe(grafo, nodoSeleccionadoId);
+    if (!n) { box.innerHTML = '<h3>Caja seleccionada</h3><p class="ayuda-mini">Toca una caja del lienzo.</p>'; return; }
     var T = TIPOS[n.tipo] || TIPOS.agente;
     var props = n.propiedades || {};
+    var esCond = n.tipo === 'condicion';
+    var esAgente = n.tipo === 'agente', esAccion = n.tipo === 'accion';
+    var esFija = n.tipo === 'entrada' || n.tipo === 'salida';
+
     var extra = '';
-    if (n.tipo === 'condicion') {
-      extra =
-        '<div class="campo"><label for="ins-prompt">Escribe tu pregunta de SÍ o NO</label><textarea id="ins-prompt" maxlength="200">' + esc(n.prompt || '') + '</textarea>' + chipsHtml(n) + '</div>' +
-        '<div class="fila-dos">' +
-          '<div class="campo"><label for="ins-ltrue">Nombre del camino SÍ</label><input id="ins-ltrue" maxlength="14" value="' + esc(props.labelTrue || 'SÍ') + '"></div>' +
-          '<div class="campo"><label for="ins-lfalse">Nombre del camino NO</label><input id="ins-lfalse" maxlength="14" value="' + esc(props.labelFalse || 'NO') + '"></div>' +
-        '</div>';
-    } else if (n.tipo === 'agente' || n.tipo === 'accion') {
-      extra = '<div class="campo"><label for="ins-prompt">' + (n.tipo === 'accion' ? 'Dile a esta caja qué hacer' : 'Dile a tu agente qué hacer') + '</label><textarea id="ins-prompt" maxlength="240" placeholder="Ej.: Clasifica el mensaje en deberes, aviso o broma">' + esc(n.prompt || '') + '</textarea>' + chipsHtml(n) + '</div>';
+    if (esCond) {
+      extra = '<div class="fila-dos"><div class="campo"><label>Si responde SÍ sale por…</label><input id="ins-lt" maxlength="16" value="' + esc(props.labelTrue || 'SÍ') + '"></div>' +
+        '<div class="campo"><label>Si responde NO sale por…</label><input id="ins-lf" maxlength="16" value="' + esc(props.labelFalse || 'NO') + '"></div></div>';
+    } else if (esAgente) {
+      extra = '<div class="campo"><label>Estilo de respuesta</label><input id="ins-tono" maxlength="30" placeholder="Claro y amable" value="' + esc(props.tono || 'Claro y amable') + '"></div>';
+    } else if (esAccion) {
+      extra = '<div class="campo"><label>Destino del aviso</label><input id="ins-email" maxlength="50" value="' + esc(props.email || 'clase@ejemplo.org') + '"></div>';
     }
-    if (n.tipo === 'accion') {
-      extra += '<div class="campo"><label for="ins-email">Destino de ejemplo</label><input id="ins-email" type="text" maxlength="40" value="' + esc(props.email || '') + '" placeholder="clase@ejemplo.org"></div>';
-    }
-    var avisoHueco = tieneHuecos(n.prompt) ? '<div style="font-size:12px;font-weight:800;color:var(--danger);margin-bottom:8px;">⚠️ Completa los huecos {…} antes de validar.</div>' : '';
 
-    box.innerHTML =
-      '<div class="pc-cab"><h3>Caja · ' + esc(T.av) + '</h3></div>' +
-      '<div class="rol-card"><b>' + esc(T.rol) + '</b>' + (T.ia ? ' · usa IA' : '') + '<br><small>Esta caja hace: ' + esc(T.hace) + '</small></div>' +
-      '<div class="campo"><label for="ins-titulo">Nombre de la caja</label><input id="ins-titulo" maxlength="24" value="' + esc(n.titulo) + '"></div>' +
-      extra + avisoHueco +
-      '<button type="button" class="ta-btn sec" id="btn-guardar-nodo" style="width:100%;padding:8px;font-size:13px;">Aplicar cambios</button>';
+    var lblPrompt = esCond ? '¿Qué tiene que preguntar tu agente para decir SÍ o NO?'
+      : esAgente ? 'Dile a tu agente qué hacer'
+      : '¿Qué tiene que hacer esta caja?';
+    var phPrompt = esCond ? 'Ej. ¿El mensaje es urgente?' : 'Escribe aquí qué debe hacer…';
+    var chips = (!esFija && CHIPS_PROMPT[n.tipo])
+      ? '<div class="chips-prompt" id="chips-prompt"><span class="chips-tit">Ideas rápidas (cambia lo que está entre {…}):</span>' +
+          CHIPS_PROMPT[n.tipo].map(function (c) { return '<button type="button" class="chip" data-tpl="' + esc(c[1]) + '">' + esc(c[0]) + '</button>'; }).join('') +
+          '<button type="button" class="chip limpiar" data-tpl="">🧹 Borrar</button>' +
+        '</div>' : '';
 
-    var tmrAplica = null;
-    function aplicar(reinspect) {
-      var antes = JSON.stringify([n.titulo, n.prompt, n.propiedades]);
-      n.titulo = limpiarPII($('ins-titulo').value.trim()) || n.titulo;
-      if ($('ins-prompt')) n.prompt = limpiarPII($('ins-prompt').value);
+    box.innerHTML = '<h3>' + T.av + ' ' + esc(n.titulo) + '</h3>' +
+      '<div class="rol-card">' + esc(T.rol) + '<small>' + esc(T.hace) + ' Ej.: ' + esc(T.ejemplo) + '</small></div>' +
+      '<div class="campo"><label>Nombre de la caja</label><input id="ins-titulo" maxlength="26" value="' + esc(n.titulo) + '"' + (esFija ? ' disabled' : '') + '></div>' +
+      (!esFija ? '<div class="campo"><label>' + esc(lblPrompt) + '</label><textarea id="ins-prompt" maxlength="320" placeholder="' + esc(phPrompt) + '">' + esc(n.prompt) + '</textarea>' + chips + '</div>' : '') +
+      extra +
+      (!esFija ? '<div><button type="button" class="ta-btn" id="ins-guardar" style="width:100%">Aplicar cambios</button></div>' : '');
+
+    var ch = $('chips-prompt');
+    if (ch) ch.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-tpl]');
+      if (!b) return;
+      var ta = $('ins-prompt');
+      ta.value = b.dataset.tpl;
+      ta.focus();
+      var a = ta.value.indexOf('{'), z = ta.value.indexOf('}');
+      if (a !== -1 && z > a) ta.setSelectionRange(a, z + 1);
+    });
+
+    var gBtn = $('ins-guardar');
+    if (gBtn) gBtn.addEventListener('click', function () {
+      var tit = limpiarPII($('ins-titulo').value.trim());
+      if (tit) n.titulo = tit;
+      if ($('ins-prompt')) n.prompt = limpiarPII($('ins-prompt').value.trim());
+      delete n.ejemplo;
       n.propiedades = n.propiedades || {};
-      if ($('ins-email')) {
-        var em = $('ins-email').value.trim();
-        n.propiedades.email = /@ejemplo\.org$/i.test(em) ? em : 'clase@ejemplo.org';
-      }
-      if ($('ins-ltrue')) n.propiedades.labelTrue = $('ins-ltrue').value.trim() || 'SÍ';
-      if ($('ins-lfalse')) n.propiedades.labelFalse = $('ins-lfalse').value.trim() || 'NO';
-      if (n.ejemplo && JSON.stringify([n.titulo, n.prompt, n.propiedades]) !== antes) delete n.ejemplo;
+      if ($('ins-lt')) n.propiedades.labelTrue = $('ins-lt').value.trim() || 'SÍ';
+      if ($('ins-lf')) n.propiedades.labelFalse = $('ins-lf').value.trim() || 'NO';
+      if ($('ins-tono')) n.propiedades.tono = $('ins-tono').value.trim() || 'Claro';
+      if ($('ins-email')) n.propiedades.email = limpiarPII($('ins-email').value.trim()) || 'clase@ejemplo.org';
       pintarNodosYHilos(grafo);
+      pintarInspector(grafo);
       comprobarRetosEtapa();
       sincronizar();
-      if (reinspect) { pintarInspector(grafo); mostrarBrindis('Caja actualizada'); }
-    }
-    $('btn-guardar-nodo').addEventListener('click', function () { aplicar(true); });
-    $('ins-titulo').addEventListener('change', function () { aplicar(false); });
-    var ta = $('ins-prompt');
-    if (ta) {
-      ta.addEventListener('input', function () {
-        clearTimeout(tmrAplica);
-        tmrAplica = setTimeout(function () { aplicar(false); }, 600);
-      });
-      box.querySelectorAll('[data-chip-p]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          var t = b.dataset.chipP, modo = b.dataset.modo, cur = ta.value.trim();
-          if (t === '') ta.value = '';
-          else if (modo === 'reemplazar') ta.value = t;
-          else if (cur.indexOf(t) === -1) ta.value = (cur ? cur + ' ' : '') + t;
-          ta.value = ta.value.slice(0, Number(ta.getAttribute('maxlength')) || 240);
-          clearTimeout(tmrAplica);
-          aplicar(true);
-        });
-      });
-    }
+      mostrarBrindis('Caja actualizada ✅');
+    });
+
   }
 
-  function horaCorta() {
-    var d = new Date();
-    return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
-  }
-  function htmlMsg(m) {
-    if (m.rol === 'paso') {
-      return '<div class="paso t-' + esc(m.tipo) + '"><span class="p-av">' + esc(m.av) + '</span><div class="p-body"><b>' + esc(m.titulo) +
-        (m.ia ? ' <em>· Agente</em>' : '') + '</b><span>' + esc(m.texto) + '</span></div></div>';
-    }
-    if (m.rol === 'typing') {
-      return '<div class="paso typing t-' + esc(m.tipo || 'agente') + '"><span class="p-av">' + esc(m.av) + '</span><div class="p-body"><b>' + esc(m.titulo) +
-        ' <em>escribiendo…</em></b><span class="puntos"><i></i><i></i><i></i></span></div></div>';
-    }
-    if (m.rol === 'bot') {
-      return '<div class="burbuja bot"><span class="quien">🤖 Asistente Clase</span>' + esc(m.texto) + '<span class="hora">' + esc(m.hora || '') + '</span></div>';
-    }
-    if (m.rol === 'user') {
-      return '<div class="burbuja user">' + esc(m.texto) + '<span class="hora">' + esc(m.hora || '') + '</span></div>';
-    }
-    return '<div class="burbuja ' + esc(m.rol) + '">' + esc(m.texto) + '</div>';
-  }
   function pintarChat() {
-    var cont = $('movil-msgs');
-    if (!cont) return;
-    if (state.chat.length > 80) state.chat = state.chat.slice(-60);
-    cont.innerHTML = state.chat.filter(function (m) { return state.verTraza || (m.rol !== 'paso' && m.rol !== 'typing'); }).map(htmlMsg).join('');
-    cont.scrollTop = cont.scrollHeight;
-  }
-
-  var KW_URGENTE = ['urgente', 'ayuda', 'emergencia', 'error', 'fallo', 'problema', 'no funciona', 'caído', 'caido'];
-  function categoria(txt) {
-    var t = String(txt || '').toLowerCase();
-    if (/deber|tarea|ejercici/.test(t)) return 'DEBERES';
-    if (/urgente|ayuda|emergencia|fallo|problema|caíd|caid/.test(t)) return 'URGENCIA';
-    if (/broma|jaja|chiste/.test(t)) return 'BROMA';
-    if (/aviso|mañana|excursi|reuni/.test(t)) return 'AVISO';
-    return 'CHAT';
-  }
-  function simularNodo(nodo, msg, ctx) {
-    var props = nodo.propiedades || {};
-    if (nodo.tipo === 'accion') return 'Aviso preparado para ' + (props.email || 'clase@ejemplo.org') + ' (simulado): «' + recortar(ctx, 75) + '»';
-    var cat = categoria(msg);
-    return '[' + cat + '] ' + (nodo.titulo || 'Agente') + ': procesado «' + recortar(ctx || msg, 65) + '»';
-  }
-  function evaluarLocal(msg, ctx, regla) {
-    var r = String(regla || '').toLowerCase();
-    var t = (msg + ' ' + ctx).toLowerCase();
-    if (/deber|tarea/.test(r)) return /deber|tarea|ejercici/.test(t);
-    return KW_URGENTE.some(function (w) { return t.indexOf(w) !== -1; });
-  }
-
-  async function llamarNodo(nodo, msg, ctx) {
-    var cod = state.alumno ? state.alumno.codigo : cfg.codigoDefecto;
-    try {
-      var r = await postScript({ accion: 'ejecutar_nodo', codigo: cod, alumno: state.alumno, nodo: { id: nodo.id, tipo: nodo.tipo, titulo: nodo.titulo, prompt: nodo.prompt, propiedades: nodo.propiedades }, mensaje: msg, contexto: ctx }, 4500);
-      if (r && r.ok && r.salida) return r.salida;
-    } catch (e) {}
-    return simularNodo(nodo, msg, ctx);
-  }
-  async function evaluarCondicion(nodo, msg, ctx) {
-    var cod = state.alumno ? state.alumno.codigo : cfg.codigoDefecto;
-    try {
-      var r = await postScript({ accion: 'evaluar_condicion', codigo: cod, nodo: { id: nodo.id, prompt: nodo.prompt }, mensaje: msg, contexto: ctx }, 4500);
-      if (r && r.ok) return !!r.cumple;
-    } catch (e) {}
-    return evaluarLocal(msg, ctx, nodo.prompt);
-  }
-  function pausa(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function setEnvio(activo) {
-    document.querySelectorAll('#form-chat button, #form-chat input, #chips-chat .chip').forEach(function (x) { x.disabled = !activo; });
-  }
-  function quitarTyping() { state.chat = state.chat.filter(function (m) { return m.rol !== 'typing'; }); }
-
-  async function ejecutarFlujo(grafo, mensajeUsuario) {
-    if (!grafo || ejecutando) return;
-    ejecutando = true;
-    setEnvio(false);
-    try {
-      state.chat.push({ rol: 'user', texto: mensajeUsuario, hora: horaCorta() });
-      pintarChat();
-      state.traza = {};
-
-      var entrada = nodosDeTipo(grafo, 'entrada')[0] || grafo.nodos[0];
-      if (!entrada) {
-        state.chat.push({ rol: 'bot', texto: 'No hay caja de entrada en el lienzo.', hora: horaCorta() });
-        pintarChat();
-        return;
+    var box = $('movil-msgs');
+    if (!box) return;
+    box.innerHTML = state.chat.map(function (m) {
+      if (m.rol === 'paso') {
+        var T = TIPOS[m.tipo] || TIPOS.agente;
+        return '<div class="paso t-' + esc(m.tipo) + '"><span class="p-av">' + T.av + '</span><div class="p-body"><b>' + esc(m.titulo) + (T.ia ? ' · <em>IA</em>' : '') + '</b><span>' + esc(m.texto) + '</span></div></div>';
       }
-      var actualId = entrada.id, payload = mensajeUsuario, respuestaFinal = '';
-      var visitados = new Set(), activos = new Set(), llegoSalida = false;
+      if (m.rol === 'typing') return '<div class="paso t-' + esc(m.tipo || 'agente') + ' typing"><span class="p-av">🧠</span><div class="p-body"><b>' + esc(m.titulo || 'Agente') + ' · <em>IA</em></b><span class="puntos"><i></i><i></i><i></i></span></div></div>';
+      var q = m.rol === 'bot' ? '<span class="quien">Asistente clase</span>' : '';
+      var h = m.hora ? '<span class="hora">' + esc(m.hora) + '</span>' : '';
+      return '<div class="burbuja ' + esc(m.rol) + '">' + q + esc(m.texto) + h + '</div>';
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+  }
 
-      while (actualId && !visitados.has(actualId)) {
-        visitados.add(actualId);
-        var nodo = nodoDe(grafo, actualId);
-        if (!nodo) break;
-        var T = TIPOS[nodo.tipo] || TIPOS.agente;
-        var dom = document.querySelector('.nodo[data-id="' + nodo.id + '"]');
-        if (dom) dom.classList.add('running');
-        dibujarHilos(grafo, activos);
-        if (nodo.tipo !== 'entrada' && nodo.tipo !== 'salida') {
-          state.chat.push({ rol: 'typing', tipo: nodo.tipo, av: T.av, titulo: nodo.titulo });
-          pintarChat();
-        }
-        await pausa(320);
+  function horaAhora() {
+    var d = new Date();
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
 
-        var rama = 'default', entra = payload, sale = payload, textoPaso = '';
-        if (nodo.tipo === 'entrada') {
-          payload = mensajeUsuario; entra = mensajeUsuario; sale = mensajeUsuario;
-          textoPaso = 'Entrada: «' + recortar(mensajeUsuario, 65) + '»';
-        } else if (nodo.tipo === 'condicion') {
-          var ok = await evaluarCondicion(nodo, mensajeUsuario, payload);
-          rama = ok ? 'true' : 'false';
-          if (!nodo.ejemplo) {
-            if (ok) state.ramasProbadas.true = true;
-            else state.ramasProbadas.false = true;
-          }
-          var pp = nodo.propiedades || {};
-          var etiqueta = ok ? (pp.labelTrue || 'SÍ') : (pp.labelFalse || 'NO');
-          sale = 'Decisión: ' + etiqueta;
-          textoPaso = 'IF: ' + etiqueta;
-        } else if (nodo.tipo === 'salida') {
-          respuestaFinal = payload; llegoSalida = true; sale = payload;
-        } else {
-          payload = await llamarNodo(nodo, mensajeUsuario, payload);
-          sale = payload;
-          textoPaso = payload;
-        }
-        state.traza[nodo.id] = { entra: entra, sale: sale };
-        quitarTyping();
-        if (textoPaso) state.chat.push({ rol: 'paso', tipo: nodo.tipo, av: T.av, titulo: nodo.titulo, ia: T.ia, texto: textoPaso });
-        pintarChat();
+  function msgChat(m) {
+    m.hora = m.hora || horaAhora();
+    state.chat.push(m);
+    if (state.chat.length > 40) state.chat.shift();
+    pintarChat();
+  }
 
-        if (dom) { dom.classList.remove('running'); dom.classList.add('done'); }
-        var conn = grafo.conexiones.find(function (c) { return c.de === nodo.id && (c.rama || 'default') === rama; });
-        if (conn) {
-          activos.add(conn.de + '->' + rama + '->' + conn.para);
-          dibujarHilos(grafo, activos);
-          actualId = conn.para;
-        } else actualId = null;
-      }
-
-      if (llegoSalida) {
-        state.chat.push({ rol: 'typing', tipo: 'salida', av: '🤖', titulo: 'Asistente Clase' });
-        pintarChat();
-        await pausa(350);
-        quitarTyping();
-      }
-      state.chat.push({
-        rol: 'bot', hora: horaCorta(),
-        texto: llegoSalida ? respuestaFinal : 'El mensaje no llegó a Salida 🔌 Conecta un camino hasta la caja «Responde».'
+  async function evaluarCondicion(nodo, mensaje, contexto) {
+    if (window.TallerEmulacion && typeof window.TallerEmulacion.evaluarCondicion === 'function') {
+      var res = await window.TallerEmulacion.evaluarCondicion({
+        nodo: nodo,
+        mensaje: mensaje,
+        contexto: contexto
       });
-      pintarChat();
-      pintarNodosYHilos(grafo);
-      comprobarRetosEtapa();
-      sincronizar();
-
-      setTimeout(function () {
-        document.querySelectorAll('.nodo').forEach(function (x) { x.classList.remove('done'); });
-        dibujarHilos(grafo);
-      }, 1000);
-    } finally {
-      quitarTyping();
-      ejecutando = false;
-      setEnvio(true);
-      var inp = $('inp-chat');
-      if (inp && window.innerWidth > 1000) inp.focus();
+      return !!res.cumple;
     }
+    var txt = (mensaje + ' ' + contexto).toLowerCase();
+    var urgente = /urgente|emergencia|fallo|error|ca[ií]do|ayuda|problema/.test(txt);
+    return urgente;
   }
 
-  $('btn-salir').addEventListener('click', function () {
-    guardarLocal();
-    state.alumno = null;
-    nodoSeleccionadoId = null;
-    zoomManual = null;
-    render();
-  });
+  async function llamarNodo(nodo, mensaje, contexto) {
+    if (window.TallerEmulacion && typeof window.TallerEmulacion.ejecutarNodo === 'function') {
+      var res = await window.TallerEmulacion.ejecutarNodo({
+        nodo: nodo,
+        mensaje: mensaje,
+        contexto: contexto,
+        historial: state.chat,
+        reglas: state.reglasActivas
+      });
+      return res && res.texto ? res.texto : ('Analizado: «' + recortar(mensaje, 65) + '»');
+    }
+    return '[' + ((window.TallerEmulacion && window.TallerEmulacion.detectarTemaTexto)
+      ? window.TallerEmulacion.detectarTemaTexto(mensaje).toUpperCase()
+      : 'CHAT') + '] Analizado: «' + recortar(mensaje, 65) + '».';
+  }
 
-  (async function init() {
-    await cargarConfig();
-    await cargarRetos();
-    if (window.innerWidth <= 1000) state.ui.paleta = false;
-    render();
-    setInterval(function () { consultarSesion(false); }, cfg.pollMs || 3500);
-  })();
+  function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  async function ejecutarFlujo(grafo, mensaje) {
+    if (ejecutando) return;
+    ejecutando = true;
+    msgChat({ rol: 'user', texto: mensaje });
+    var inicio = nodosDeTipo(grafo, 'entrada')[0];
+    if (!inicio) { msgChat({ rol: 'sys', texto: 'Falta la caja de entrada.' }); ejecutando = false; return; }
+    state.traza = {};
+    var actuales = [inicio.id], contexto = '', respuestaFinal = '', activos = new Set(), pasos = 0;
+
+    while (actuales.length && pasos < 10) {
+      pasos++;
+      var id = actuales.shift();
+      var nodo = nodoDe(grafo, id);
+      if (!nodo) continue;
+      var el = document.querySelector('.nodo[data-id="' + id + '"]');
+      if (el) el.classList.add('running');
+      var salientes = (grafo.conexiones || []).filter(function (c) { return c.de === id; });
+      var elegidas = salientes;
+
+      if (nodo.tipo === 'entrada') {
+        contexto = mensaje;
+        state.traza[id] = { entra: mensaje, sale: mensaje };
+      } else if (nodo.tipo === 'condicion') {
+        await esperar(240);
+        var ok = await evaluarCondicion(nodo, mensaje, contexto);
+        var pr = nodo.propiedades || {};
+        var etq = ok ? (pr.labelTrue || 'SÍ') : (pr.labelFalse || 'NO');
+        state.traza[id] = { entra: mensaje, sale: etq };
+        state.ramasProbadas[ok ? 'true' : 'false'] = true;
+        msgChat({ rol: 'paso', tipo: 'condicion', titulo: nodo.titulo, texto: (nodo.prompt || 'Condición') + ' → ' + etq });
+        elegidas = salientes.filter(function (c) { return (c.rama || 'default') === (ok ? 'true' : 'false'); });
+      } else if (nodo.tipo === 'agente' || nodo.tipo === 'accion') {
+        msgChat({ rol: 'typing', tipo: nodo.tipo, titulo: nodo.titulo });
+        await esperar(280);
+        var out = await llamarNodo(nodo, mensaje, contexto);
+        state.chat = state.chat.filter(function (m) { return m.rol !== 'typing'; });
+        state.traza[id] = { entra: contexto || mensaje, sale: out };
+        contexto = out;
+        msgChat({ rol: 'paso', tipo: nodo.tipo, titulo: nodo.titulo, texto: out });
+      } else if (nodo.tipo === 'salida') {
+        respuestaFinal = contexto || mensaje;
+        state.traza[id] = { entra: respuestaFinal, sale: respuestaFinal };
+      }
+
+      if (el) { el.classList.remove('running'); el.classList.add('done'); }
+      elegidas.forEach(function (c) { activos.add(c.de + '->' + (c.rama || 'default') + '->' + c.para); });
+      dibujarHilos(grafo, activos);
+      actuales = elegidas.map(function (c) { return c.para; });
+    }
+
+    if (respuestaFinal) {
+      msgChat({ rol: 'bot', texto: respuestaFinal });
+    } else {
+      msgChat({ rol: 'sys', texto: 'Tu flujo aún no está conectado hasta «Responde». Une las cajas con cables.' });
+    }
+    pintarNodosYHilos(grafo);
+    dibujarHilos(grafo, activos);
+    ejecutando = false;
+    comprobarRetosEtapa();
+    sincronizar();
+  }
+
+  function salir() {
+    state.alumno = null;
+    state.etapasInicioTs = {};
+    cerrarBombilla();
+    renderEntrada();
+  }
+
+  async function init() {
+    if (window.TallerEmulacion && typeof window.TallerEmulacion.cargarChat === 'function') {
+      window.TallerEmulacion.cargarChat();
+    }
+    await Promise.all([cargarConfig(), cargarRetos()]);
+    $('btn-salir').addEventListener('click', salir);
+    renderEntrada();
+    setInterval(function () {
+      if (state.alumno) consultarSesion(false);
+    }, cfg.pollMs || 3500);
+    setInterval(actualizarRelojPistasEnVivo, 1000);
+  }
+
+  init();
 })();
