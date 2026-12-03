@@ -162,22 +162,18 @@
     return (minutos < 10 ? '0' : '') + minutos + ':' + (resto < 10 ? '0' : '') + resto;
   }
 
-  function totalRetosDocente() {
-    return state.etapas.reduce(function (total, etapa) {
-      return total + (etapa.principal ? 1 : 0) + (Array.isArray(etapa.retos) ? etapa.retos.length : 0);
-    }, 0);
+  function retosDeEtapa(etapa) {
+    if (!etapa) return [];
+    var retos = etapa.principal ? [etapa.principal] : [];
+    return retos.concat(Array.isArray(etapa.retos) ? etapa.retos : []).filter(function (reto) {
+      return reto && reto.id;
+    });
   }
 
-  function progresoRetosAlumno(alumno, retosTotales) {
+  function progresoRetosAlumno(alumno, retosEtapa) {
     var completados = (alumno.extra && alumno.extra.retos) ? alumno.extra.retos : {};
-    var idsValidos = {};
-    state.etapas.forEach(function (etapa) {
-      if (etapa.principal) idsValidos[etapa.principal.id] = true;
-      (etapa.retos || []).forEach(function (reto) { idsValidos[reto.id] = true; });
-    });
-    var cantidad = Object.keys(completados).filter(function (id) {
-      return idsValidos[id] && !!completados[id];
-    }).length;
+    var cantidad = retosEtapa.filter(function (reto) { return !!completados[reto.id]; }).length;
+    var retosTotales = retosEtapa.length;
     return {
       cantidad: cantidad,
       total: retosTotales,
@@ -187,19 +183,20 @@
 
   function htmlChipsAlumnos() {
     if (!state.alumnos.length) return '<p class="docente-sin-alumnos">Aún no hay alumnos conectados.</p>';
-    var retosTotales = totalRetosDocente();
+    var etapa = state.etapas[state.etapaIdx];
+    var retosEtapa = retosDeEtapa(etapa);
     return '<div class="docente-alumnos-chips">' + state.alumnos.map(function (alumno) {
-      var progreso = progresoRetosAlumno(alumno, retosTotales);
+      var progreso = progresoRetosAlumno(alumno, retosEtapa);
       var nombre = alumno.nombre || alumno.id || 'Alumno';
       return '<span class="docente-alumno-chip ' + progreso.clase + '" title="' +
-        esc(progreso.cantidad + ' de ' + progreso.total + ' retos completados') + '">' +
+        esc(progreso.cantidad + ' de ' + progreso.total + ' retos completados en ' + (etapa ? etapa.titulo : 'esta etapa')) + '">' +
         '<span aria-hidden="true">' + esc(alumno.avatar || '🚀') + '</span> ' + esc(nombre) +
       '</span>';
     }).join('') + '</div>' +
     '<div class="docente-leyenda" aria-label="Estados de progreso">' +
-      '<span><i class="completado"></i> Retos completados</span>' +
+      '<span><i class="completado"></i> Retos de esta etapa completados</span>' +
       '<span><i class="en-progreso"></i> En proceso</span>' +
-      '<span><i class="sin-iniciar"></i> Sin retos completados</span>' +
+      '<span><i class="sin-iniciar"></i> Sin retos completados en esta etapa</span>' +
     '</div>';
   }
 
@@ -269,7 +266,7 @@
         '<div class="docente-acciones">' + acciones + '</div>' +
       '</div>' +
       '<div class="docente-seccion">' +
-        '<h3>Progreso del alumnado</h3>' + htmlChipsAlumnos() +
+        '<h3>Progreso del alumnado en esta etapa</h3>' + htmlChipsAlumnos() +
       '</div>';
   }
 
