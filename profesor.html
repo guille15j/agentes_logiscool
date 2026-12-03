@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Taller de Agentes de IA · Formador</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="pg-profesor">
+  <header class="top">
+    <div class="marca">
+      <span>Taller de Agentes de IA · Formador</span>
+      <small>Control de sesión, ataques y seguimiento de clase</small>
+    </div>
+    <div class="spacer"></div>
+    <span class="pill-cod" id="pill-codigo">AGENTE1</span>
+    <span class="estado-pill" id="pill-estado">● Abierta</span>
+    <button type="button" class="ta-btn sec mini" id="btn-refrescar">↻ Actualizar ahora</button>
+  </header>
+
+  <main>
+    <div class="aviso-ver" id="aviso-version" hidden></div>
+
+    <section class="card">
+      <h2>Sesión y control de etapas</h2>
+      <div class="fila-sesion">
+        <div class="campo">
+          <label for="inp-cod">Código de taller</label>
+          <input id="inp-cod" maxlength="8" value="AGENTE1">
+        </div>
+        <button type="button" class="ta-btn" id="btn-crear-sesion">Abrir / Vincular sesión</button>
+        <button type="button" class="ta-btn" id="btn-siguiente-etapa">⏭ Siguiente etapa</button>
+        <button type="button" class="ta-btn warn" id="btn-pausar">⏸ Pausar clase</button>
+        <button type="button" class="ta-btn ok" id="btn-reanudar" hidden>▶ Reanudar clase</button>
+        <button type="button" class="ta-btn rasp" id="btn-reiniciar-sesion">↺ Reiniciar sesión</button>
+      </div>
+      <div class="etapas-barra" id="etapas-barra"></div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>Lanzador de ataques (solo Etapa 4 · Protege)</h2>
+        <div class="aviso-bloqueo-atq" id="aviso-etapa-ataque"></div>
+        <div class="fila-sesion" style="margin-bottom:8px;">
+          <div class="campo" style="flex:1;min-width:200px;">
+            <label for="sel-ataque">Ataque activo</label>
+            <select id="sel-ataque"></select>
+          </div>
+          <button type="button" class="ta-btn rasp" id="btn-lanzar-ataque">🚨 Lanzar ataque</button>
+          <button type="button" class="ta-btn sec" id="btn-limpiar-ataque">✕ Quitar ataque</button>
+        </div>
+        <div class="ataques-lista" id="ataques-lista"></div>
+      </section>
+
+      <section class="card">
+        <h2>Resumen de la clase y podio</h2>
+        <div class="kpis" id="kpis-clase"></div>
+        <div id="resumen-podio" style="font-size:13.5px;font-weight:700;color:var(--ink);"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+        <h2 style="margin:0;">Alumnos conectados</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="ta-btn sec mini" id="btn-exportar-csv">⬇ Exportar CSV</button>
+        </div>
+      </div>
+      <div class="tabla-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Alumno</th>
+              <th>Etapa vista</th>
+              <th>Retos</th>
+              <th>Reglas / Ataques</th>
+              <th>Estrellas</th>
+              <th>Destacado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-alumnos">
+            <tr><td colspan="7" style="color:var(--muted);font-weight:700;">Esperando datos de alumnos…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal-box">
+      <div class="modal-cab">
+        <h3 id="modal-titulo">Detalle del alumno</h3>
+        <button type="button" class="ta-btn sec mini" id="btn-cerrar-modal">✕ Cerrar</button>
+      </div>
+      <div id="modal-cuerpo"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./profesor.js"></script>
+</body>
+</html>

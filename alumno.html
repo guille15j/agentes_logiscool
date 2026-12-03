@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Taller de Agentes de IA · Alumno</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="pg-alumno" data-taller="agentes-ia">
+  <header class="top">
+    <div class="marca">
+      <span>Taller de Agentes de IA</span>
+      <small id="subtitulo-taller">Asistente del chat de clase</small>
+    </div>
+    <div class="spacer"></div>
+    <div class="camino" id="camino" aria-hidden="true"></div>
+    <span class="estrellas" id="estrellas" hidden>⭐ 0</span>
+    <span class="equipo" id="chip-equipo" hidden><span class="av" id="chip-av">🚀</span><span id="chip-nom">Alias</span></span>
+    <button type="button" class="salir" id="btn-salir" hidden>Salir</button>
+  </header>
+
+  <main id="app"></main>
+
+  <div class="brindis" id="brindis" role="status" aria-live="polite"></div>
+  <div class="popover-bombilla" id="popover-bombilla" role="dialog" aria-label="Pista por pasos" hidden></div>
+  <canvas id="fiesta" aria-hidden="true"></canvas>
+
+  <script src="./alumno.js"></script>
+</body>
+</html>
