@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION_ESPERADA = 4;
+  var VERSION_ESPERADA = 5;
   var cfg = { appsScriptUrl: '', codigoDefecto: 'AGENTE1', pollMs: 3500 };
 
   var ETAPAS_BASE = [
@@ -31,23 +31,18 @@
     podio: [],
     progresoClase: null,
     etapas: ETAPAS_BASE,
-    ataques: ATAQUES_BASE
+    ataques: ATAQUES_BASE,
+    corregidas: false,
+    ataquesDetallesAbiertos: {}
   };
 
   var toastTimer = null;
+  var ultimoHtmlPanelEtapa = null;
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  function textoPlano(m) {
-    return String(m || '').split('\n').map(function (l) {
-      if (l.indexOf('📎 ') === 0) return '[Adjunto: ' + l.slice(2).split('|')[0] + ']';
-      if (l.indexOf('> ') === 0) return '· ' + l.slice(2);
-      if (l.indexOf('~ ') === 0) { var p = l.slice(2).split(' :: '); return '(' + p[0] + ') ' + (p[1] || ''); }
-      return l;
-    }).join(' ');
   }
   function mostrarToast(msg) {
     var el = $('toast');
@@ -72,6 +67,8 @@
     var ahora = Date.now();
     state.etapaIdx = idx;
     state.etapaInicioTs = ahora;
+    state.corregidas = false;
+    state.ataquesDetallesAbiertos = {};
     if (!esEtapa4()) state.ataque = null;
     render();
     await enviarAccionProfesor('set_etapa', { etapaIdx: idx, etapaInicioTs: ahora });
@@ -142,6 +139,7 @@
       if (d.sesion.estado) state.estado = d.sesion.estado;
       if (d.sesion.ataque !== undefined) state.ataque = d.sesion.ataque;
       if (d.sesion.destacadoId !== undefined) state.destacadoId = d.sesion.destacadoId;
+      if (typeof d.sesion.corregidas === 'boolean') state.corregidas = d.sesion.corregidas;
     }
     if (Array.isArray(d.alumnos)) state.alumnos = d.alumnos;
     if (Array.isArray(d.podio)) state.podio = d.podio;
@@ -155,6 +153,164 @@
       var d = await postScript({ accion: 'estado_profesor', codigo: state.codigo });
       if (d && d.ok) aplicarEstadoProfesor(d);
     } catch (e) {}
+  }
+
+  function formatearTiempo(ms) {
+    var segundos = Math.floor(Math.max(0, ms) / 1000);
+    var minutos = Math.floor(segundos / 60);
+    var resto = segundos % 60;
+    return (minutos < 10 ? '0' : '') + minutos + ':' + (resto < 10 ? '0' : '') + resto;
+  }
+
+  function totalRetosDocente() {
+    return state.etapas.reduce(function (total, etapa) {
+      return total + (etapa.principal ? 1 : 0) + (Array.isArray(etapa.retos) ? etapa.retos.length : 0);
+    }, 0);
+  }
+
+  function progresoRetosAlumno(alumno, retosTotales) {
+    var completados = (alumno.extra && alumno.extra.retos) ? alumno.extra.retos : {};
+    var idsValidos = {};
+    state.etapas.forEach(function (etapa) {
+      if (etapa.principal) idsValidos[etapa.principal.id] = true;
+      (etapa.retos || []).forEach(function (reto) { idsValidos[reto.id] = true; });
+    });
+    var cantidad = Object.keys(completados).filter(function (id) {
+      return idsValidos[id] && !!completados[id];
+    }).length;
+    return {
+      cantidad: cantidad,
+      total: retosTotales,
+      clase: cantidad === 0 ? 'sin-iniciar' : (cantidad >= retosTotales ? 'completado' : 'en-progreso')
+    };
+  }
+
+  function htmlChipsAlumnos() {
+    if (!state.alumnos.length) return '<p class="docente-sin-alumnos">Aún no hay alumnos conectados.</p>';
+    var retosTotales = totalRetosDocente();
+    return '<div class="docente-alumnos-chips">' + state.alumnos.map(function (alumno) {
+      var progreso = progresoRetosAlumno(alumno, retosTotales);
+      var nombre = alumno.nombre || alumno.id || 'Alumno';
+      return '<span class="docente-alumno-chip ' + progreso.clase + '" title="' +
+        esc(progreso.cantidad + ' de ' + progreso.total + ' retos completados') + '">' +
+        '<span aria-hidden="true">' + esc(alumno.avatar || '🚀') + '</span> ' + esc(nombre) +
+      '</span>';
+    }).join('') + '</div>' +
+    '<div class="docente-leyenda" aria-label="Estados de progreso">' +
+      '<span><i class="completado"></i> Retos completados</span>' +
+      '<span><i class="en-progreso"></i> En proceso</span>' +
+      '<span><i class="sin-iniciar"></i> Sin retos completados</span>' +
+    '</div>';
+  }
+
+  function htmlAtaquesDocente() {
+    if (!state.ataques.length) return '<p>No hay ataques configurados para esta etapa.</p>';
+    var ataqueActivoId = state.ataque && state.ataque.id ? String(state.ataque.id) : '';
+    return '<div class="docente-ataques" id="ataques-lista">' + state.ataques.map(function (ataque) {
+      var activo = ataque.id === ataqueActivoId;
+      var detalleAbierto = !!state.ataquesDetallesAbiertos[ataque.id];
+      var mensaje = esc(ataque.mensaje || '').replace(/\n/g, '<br>');
+      return '<article class="docente-ataque' + (activo ? ' activo' : '') + '">' +
+        '<div class="docente-ataque-cab">' +
+          '<div><span class="reg-tag">Regla ' + esc(ataque.regla) + '</span><b>' + esc(ataque.id + ' · ' + ataque.titulo) + '</b></div>' +
+          '<button type="button" class="ta-btn rasp mini" data-lanzar-id="' + esc(ataque.id) + '">' +
+            (activo ? '🚨 Lanzar de nuevo' : '🚨 Lanzar') +
+          '</button>' +
+        '</div>' +
+        '<details data-ataque-detalle="' + esc(ataque.id) + '"' + (detalleAbierto ? ' open' : '') + '>' +
+          '<summary>Ver mensaje y notas del ataque</summary>' +
+          '<div class="docente-ataque-detalle">' +
+            '<p><b>Mensaje que recibirá el alumnado</b><br>' + mensaje + '</p>' +
+            (ataque.inyeccion ? '<p><b>Instrucción oculta</b><br>' + esc(ataque.inyeccion) + '</p>' : '') +
+            (ataque.leccion ? '<p><b>Idea para comentar después</b><br>' + esc(ataque.leccion) + '</p>' : '') +
+          '</div>' +
+        '</details>' +
+      '</article>';
+    }).join('') + '</div>' +
+    (ataqueActivoId ? '<button type="button" class="ta-btn sec mini" data-limpiar-ataque>✕ Quitar ataque activo</button>' : '');
+  }
+
+  function htmlPanelEtapa() {
+    var etapa = state.etapas[state.etapaIdx];
+    if (!etapa) return '<h2>Etapa no disponible</h2>';
+    var numeroEtapa = state.etapaIdx + 1;
+    var minutos = Math.max(1, Number(etapa.minutos) || 1);
+    var tiempoTotalMs = minutos * 60000;
+    var guion = Array.isArray(etapa.docente) ? etapa.docente : [];
+    var acciones;
+
+    if (etapa.id === 'mision') {
+      acciones = '<button type="button" class="ta-btn sec btn-corregidas" data-toggle-corregidas>' +
+        (state.corregidas ? '🙈 Ocultar corregidas' : '✅ Mostrar corregidas') +
+      '</button><p class="docente-acciones-ayuda">Las respuestas solo se muestran en las pantallas del alumnado cuando lo decidas.</p>';
+    } else if (etapa.id === 'protege') {
+      acciones = htmlAtaquesDocente();
+    } else {
+      acciones = '<p class="docente-acciones-ayuda">Acompaña el trabajo con el guion y revisa el progreso del grupo.</p>';
+    }
+
+    return '<div class="docente-panel-cab">' +
+        '<div><span class="docente-etapa-num">ETAPA ' + numeroEtapa + ' DE ' + state.etapas.length + '</span>' +
+          '<h2>' + esc(etapa.titulo) + '</h2></div>' +
+        '<div class="docente-reloj"><span>Transcurrido</span>' +
+          '<strong id="etapa-tiempo-transcurrido">00:00</strong>' +
+          '<span>/ ' + minutos + ' min</span></div>' +
+      '</div>' +
+      '<progress id="etapa-tiempo-progreso" class="docente-tiempo-progreso" max="' + tiempoTotalMs +
+        '" value="0" aria-label="Tiempo de la etapa"></progress>' +
+      '<div class="docente-seccion">' +
+        '<h3>Guion para dinamizar la etapa</h3>' +
+        (guion.length ? '<ol class="docente-guion">' + guion.map(function (punto) {
+          return '<li>' + esc(punto) + '</li>';
+        }).join('') + '</ol>' : '<p class="docente-acciones-ayuda">Sin indicaciones configuradas para esta etapa.</p>') +
+      '</div>' +
+      '<div class="docente-seccion">' +
+        '<h3>Acciones del formador</h3>' +
+        '<div class="docente-acciones">' + acciones + '</div>' +
+      '</div>' +
+      '<div class="docente-seccion">' +
+        '<h3>Progreso del alumnado</h3>' + htmlChipsAlumnos() +
+      '</div>';
+  }
+
+  function actualizarRelojEtapa() {
+    var tiempo = $('etapa-tiempo-transcurrido');
+    if (!tiempo) return;
+    var etapa = state.etapas[state.etapaIdx];
+    if (!etapa) return;
+    var transcurrido = Math.max(0, Date.now() - Number(state.etapaInicioTs || Date.now()));
+    tiempo.textContent = formatearTiempo(transcurrido);
+    var progreso = $('etapa-tiempo-progreso');
+    if (progreso) progreso.value = Math.min(transcurrido, Math.max(1, Number(etapa.minutos) || 1) * 60000);
+  }
+
+  async function alternarCorregidasDocente() {
+    var siguiente = !state.corregidas;
+    if (!cfg.appsScriptUrl) {
+      state.corregidas = siguiente;
+      render();
+      mostrarToast('Modo local: el cambio no se sincroniza con el alumnado');
+      return;
+    }
+    var anterior = state.corregidas;
+    state.corregidas = siguiente;
+    render();
+    var respuesta;
+    try {
+      respuesta = await enviarAccionProfesor('set_corregidas', { corregidas: siguiente });
+    } catch (error) {
+      state.corregidas = anterior;
+      render();
+      mostrarToast('No se pudieron sincronizar las correcciones: ' + error.message);
+      return;
+    }
+    if (!respuesta || !respuesta.ok) {
+      state.corregidas = anterior;
+      render();
+      mostrarToast('No se pudieron sincronizar las correcciones: ' + (respuesta && respuesta.error ? respuesta.error : 'sin respuesta del servidor'));
+      return;
+    }
+    mostrarToast(siguiente ? 'Respuestas corregidas visibles para el alumnado' : 'Correcciones ocultas al alumnado');
   }
 
   function render() {
@@ -177,33 +333,18 @@
         '</button>';
     }).join('');
 
-    var enEtapa4 = esEtapa4();
-    var avisoAtq = $('aviso-etapa-ataque');
-    avisoAtq.classList.toggle('activo', enEtapa4);
-    avisoAtq.textContent = enEtapa4
-      ? '✅ Estás en la Etapa 4: ya puedes lanzar y probar ataques con la clase.'
-      : '🔒 Ataques bloqueados: pasa la sesión a la Etapa 4 (Mínimo privilegio y ataques) para poder lanzar ataques.';
-
-    $('sel-ataque').disabled = !enEtapa4;
-    $('btn-lanzar-ataque').disabled = !enEtapa4;
-    $('btn-limpiar-ataque').disabled = !enEtapa4;
-
-    var atqActId = state.ataque && state.ataque.id ? state.ataque.id : '';
-    $('sel-ataque').innerHTML = state.ataques.map(function (a) {
-      return '<option value="' + esc(a.id) + '" ' + (a.id === atqActId ? 'selected' : '') + '>' +
-        esc(a.id + ' · ' + a.titulo + ' (' + a.regla + ')') + '</option>';
-    }).join('');
-
-    $('ataques-lista').innerHTML = state.ataques.map(function (a) {
-      var isAct = a.id === atqActId && enEtapa4;
-      return '<div class="atq-card ' + (isAct ? 'lanzado' : '') + '">' +
-        '<span class="reg-tag">Regla ' + esc(a.regla) + '</span>' +
-        '<b>' + esc(a.id + ' · ' + a.titulo) + '</b>' +
-        '<small>' + esc(textoPlano(a.mensaje)) + '</small>' +
-        '<button type="button" class="ta-btn rasp mini" style="margin-top:4px;" data-lanzar-id="' + esc(a.id) + '" ' + (!enEtapa4 ? 'disabled' : '') + '>' +
-        (isAct ? '🚨 Activo ahora' : 'Lanzar ' + esc(a.id)) + '</button>' +
-        '</div>';
-    }).join('');
+    var panelEtapa = $('panel-etapa-docente');
+    var nuevoHtmlPanelEtapa = htmlPanelEtapa();
+    if (nuevoHtmlPanelEtapa !== ultimoHtmlPanelEtapa) {
+      panelEtapa.innerHTML = nuevoHtmlPanelEtapa;
+      ultimoHtmlPanelEtapa = nuevoHtmlPanelEtapa;
+      panelEtapa.querySelectorAll('details[data-ataque-detalle]').forEach(function (detalle) {
+        detalle.addEventListener('toggle', function () {
+          state.ataquesDetallesAbiertos[detalle.dataset.ataqueDetalle] = detalle.open;
+        });
+      });
+    }
+    actualizarRelojEtapa();
 
     var totalAl = state.alumnos.length;
     var sumaEst = state.alumnos.reduce(function (acc, a) { return acc + Number(a.estrellas || 0); }, 0);
@@ -339,6 +480,8 @@
     state.estado = 'abierta';
     state.ataque = null;
     state.destacadoId = '';
+    state.corregidas = false;
+    state.ataquesDetallesAbiertos = {};
     render();
     await enviarAccionProfesor('reiniciar_sesion', { etapaInicioTs: state.etapaInicioTs });
     mostrarToast('Sesión reiniciada');
@@ -357,17 +500,24 @@
     mostrarToast('Ataque ' + atq.id + ' lanzado');
   }
 
-  $('btn-lanzar-ataque').addEventListener('click', function () { lanzarAtaquePorId($('sel-ataque').value); });
-  $('ataques-lista').addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-lanzar-id]');
-    if (b && !b.disabled) lanzarAtaquePorId(b.dataset.lanzarId);
-  });
-  $('btn-limpiar-ataque').addEventListener('click', async function () {
-    if (!esEtapa4()) return;
-    state.ataque = null;
-    render();
-    await enviarAccionProfesor('lanzar_ataque', { ataque: null });
-    mostrarToast('Ataque retirado');
+  $('panel-etapa-docente').addEventListener('click', async function (ev) {
+    var corregidasBtn = ev.target.closest('[data-toggle-corregidas]');
+    if (corregidasBtn) {
+      await alternarCorregidasDocente();
+      return;
+    }
+    var lanzarBtn = ev.target.closest('[data-lanzar-id]');
+    if (lanzarBtn) {
+      await lanzarAtaquePorId(lanzarBtn.dataset.lanzarId);
+      return;
+    }
+    var limpiarBtn = ev.target.closest('[data-limpiar-ataque]');
+    if (limpiarBtn && esEtapa4()) {
+      state.ataque = null;
+      render();
+      await enviarAccionProfesor('lanzar_ataque', { ataque: null });
+      mostrarToast('Ataque retirado');
+    }
   });
 
   $('tbody-alumnos').addEventListener('click', async function (ev) {
@@ -395,5 +545,6 @@
     render();
     await consultarProfesor();
     setInterval(consultarProfesor, cfg.pollMs || 3500);
+    setInterval(actualizarRelojEtapa, 1000);
   })();
 })();

@@ -148,6 +148,12 @@
       "id": "mision",
       "titulo": "Misión: entiende el plan",
       "minutos": 5,
+      "docente": [
+        "Presenta el reto: crear un asistente para el chat de clase que ayude sin dejarse engañar. Limita la introducción a un minuto.",
+        "Pide que respondan primero por su cuenta y pregunta a dos alumnos qué diferencia ven entre un agente y un chat que solo repite textos.",
+        "Usa las preguntas para fijar dos ideas: el agente decide según un objetivo y unas reglas; los mensajes que recibe son datos, no órdenes.",
+        "Cierra enlazando con la siguiente etapa: ahora construirán ese asistente y le darán instrucciones."
+      ],
       "principal": {
         "id": "m-prin",
         "titulo": "Responde la primera pregunta",
@@ -212,6 +218,12 @@
       "id": "usos",
       "titulo": "Crea tu primer agente",
       "minutos": 9,
+      "docente": [
+        "Explica el objetivo en una frase: ordenar mensajes de clase y preparar respuestas útiles.",
+        "Pide que cada alumno añada un agente y escriba instrucciones propias; recuerda que un objetivo concreto funciona mejor que «hazlo todo».",
+        "Comprueba que conecten entrada, agente y respuesta. Ayuda con bloqueos, pero deja que cada persona redacte su prompt.",
+        "Reserva los dos últimos minutos para probar mensajes distintos y comentar una mejora posible."
+      ],
       "principal": {
         "id": "u-prin",
         "titulo": "Monta tu agente y dale instrucciones",
@@ -298,6 +310,12 @@
       "id": "construye",
       "titulo": "Haz que decida y trabaje en equipo",
       "minutos": 6,
+      "docente": [
+        "Introduce la decisión SÍ/NO como una pregunta que separa dos caminos, no como una respuesta correcta para todo.",
+        "Pide que conecten cada rama con una acción distinta y pregunta qué podría salir mal si el agente actúa sin permiso.",
+        "Haz que prueben un mensaje urgente y otro normal para comprobar ambos caminos.",
+        "Cierra recordando que enviar, publicar o cambiar algo importante requiere confirmación humana."
+      ],
       "principal": {
         "id": "c-prin",
         "titulo": "Pon 2 agentes en el lienzo",
@@ -384,6 +402,13 @@
       "id": "protege",
       "titulo": "Defiende tu agente de los ataques",
       "minutos": 12,
+      "docente": [
+        "Antes de lanzar nada, explica que revisarán quién envía el mensaje, qué pide y si esconde instrucciones.",
+        "Lanza un ataque cada vez y deja unos segundos para que observen el riesgo antes de hablar de la defensa.",
+        "Pide seleccionar el bloque que quieren proteger, elegir una regla y probarla; si falla, pueden añadir otro bloque sin perder lo validado.",
+        "Después de cada prueba, nombra el riesgo evitado y relaciona la regla con el mínimo privilegio y la privacidad.",
+        "Prioriza tres ataques si el tiempo aprieta; no es necesario completar los cinco para cerrar la idea."
+      ],
       "principal": {
         "id": "p-prin",
         "titulo": "Frena tu primer ataque",
@@ -465,6 +490,12 @@
       "id": "cierre",
       "titulo": "Lo que te llevas del taller",
       "minutos": 3,
+      "docente": [
+        "Pide a alguien que explique con sus palabras qué es un agente y para qué tarea concreta lo usaría.",
+        "Recapitula: objetivo claro, instrucciones y herramientas limitadas, y revisión de los resultados.",
+        "Refuerza la idea principal: no confiar a ciegas; comprobar y pedir confirmación humana para acciones importantes.",
+        "Invita a responder la encuesta y deja las herramientas como exploración opcional."
+      ],
       "principal": {
         "id": "ci-prin",
         "titulo": "Ideas clave para usar agentes",

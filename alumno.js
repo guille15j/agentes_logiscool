@@ -422,7 +422,6 @@
       estrellasGanadas: state.estrellasGanadas,
       mensajesEscritos: state.mensajesEscritos,
       ramasProbadas: state.ramasProbadas,
-      corregidas: !!state.ui.corregidas,
       movilVista: state.ui.movilVista || 'inbox'
     };
   }
@@ -457,7 +456,6 @@
       state.ramasProbadas.true = !!(state.ramasProbadas.true || ex.ramasProbadas.true);
       state.ramasProbadas.false = !!(state.ramasProbadas.false || ex.ramasProbadas.false);
     }
-    if (ex && typeof ex.corregidas === 'boolean') state.ui.corregidas = ex.corregidas;
     if (ex && typeof ex.movilVista === 'string' && ['inbox', 'grupo', 'agente'].indexOf(ex.movilVista) !== -1) {
       state.ui.movilVista = ex.movilVista;
     }
@@ -546,7 +544,12 @@
     var estado = s.estado || 'abierta';
     var cambioEtapa = ne !== state.etapaIdx;
     var rerender = false;
+    var corregidasServidor = s.corregidas === true;
+    var cambioCorregidas = corregidasServidor !== state.ui.corregidas;
     var marcadorCierreAntes = firmaDatosCierre();
+    state.ui.corregidas = corregidasServidor;
+
+    if (cambioCorregidas && lista[ne] && lista[ne].id === 'mision') rerender = true;
 
     if (estado !== state.estadoSesion) {
       state.estadoSesion = estado;
@@ -1252,15 +1255,6 @@
         }).join('') + '</div></div>';
     }
 
-    var btnCorrHtml = '';
-    var respondioMision = encs.some(function (e) {
-      return state.encuestasResp[e.id] !== undefined && state.encuestasResp[e.id] !== '';
-    });
-    if (et.id === 'mision' && respondioMision) {
-      btnCorrHtml = '<button type="button" class="ta-btn sec mini btn-corregidas" id="btn-corregidas">' +
-        (state.ui.corregidas ? '🙈 Ocultar corrección' : '✅ Mostrar corregidas') + '</button>';
-    }
-
     $('app').innerHTML = bannerPausaHtml() +
       htmlRetoSuperiorYOverlay(et) +
       '<div class="card">' +
@@ -1271,7 +1265,6 @@
         '</div>' +
         '<div class="piezas">' + piezasHtml + '</div>' +
         '<div id="encuestas-mision">' + encHtml + '</div>' +
-        btnCorrHtml +
       '</div>';
 
     engancharBombillas($('app'));
@@ -1296,12 +1289,6 @@
       renderMision(et);
     });
 
-    var btnCorr = $('btn-corregidas');
-    if (btnCorr) btnCorr.addEventListener('click', function () {
-      state.ui.corregidas = !state.ui.corregidas;
-      sincronizar();
-      renderMision(etapaActual());
-    });
   }
 
   function puntoEsperadoRegla(reglaId) {

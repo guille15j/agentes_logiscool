@@ -1344,6 +1344,42 @@ body.pg-alumno.ancho main { max-width: 1760px; }
   .etapa-main .lab-grid { grid-template-columns: 1fr; }
 }
 
+/* ================= Panel dinamizador del profesor ================= */
+.panel-etapa-docente { display: grid; gap: 18px; border-top: 4px solid var(--accent) !important; }
+.docente-panel-cab { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.docente-panel-cab h2 { margin: 2px 0 0 !important; }
+.docente-etapa-num { color: var(--accent-strong); font-size: 11px; font-weight: 900; letter-spacing: .06em; }
+.docente-reloj { display: flex; align-items: baseline; gap: 7px; color: var(--muted); font-size: 13px; font-weight: 800; white-space: nowrap; }
+.docente-reloj strong { color: var(--ink); font-size: 17px; font-variant-numeric: tabular-nums; }
+.docente-tiempo-progreso { width: 100%; height: 8px; margin-top: -14px; accent-color: var(--accent); }
+.docente-seccion { min-width: 0; }
+.docente-seccion h3 { margin: 0 0 8px !important; }
+.docente-guion { display: grid; gap: 7px; margin: 0; padding-left: 26px; }
+.docente-guion li { padding-left: 4px; }
+.docente-guion li::marker { color: var(--accent-strong); font-weight: 900; }
+.docente-acciones { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.docente-acciones-ayuda, .docente-sin-alumnos { margin: 2px 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+.docente-alumnos-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.docente-alumno-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 800; overflow-wrap: anywhere; }
+.docente-alumno-chip.completado, .docente-leyenda i.completado { border-color: #9ED3AC; background: var(--ok-soft); color: var(--ok); }
+.docente-alumno-chip.en-progreso, .docente-leyenda i.en-progreso { border-color: #F2BE54; background: var(--warn-soft); color: var(--warn); }
+.docente-alumno-chip.sin-iniciar, .docente-leyenda i.sin-iniciar { border-color: var(--line); background: #EDF0F2; color: var(--muted); }
+.docente-leyenda { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 9px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.docente-leyenda span { display: inline-flex; align-items: center; gap: 5px; }
+.docente-leyenda i { display: inline-block; width: 10px; height: 10px; border: 1px solid; border-radius: 50%; }
+.docente-ataques { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 9px; width: 100%; }
+.docente-ataque { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.docente-ataque.activo { border-color: var(--danger); background: var(--danger-soft); }
+.docente-ataque-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.docente-ataque-cab > div { display: grid; gap: 5px; min-width: 0; }
+.docente-ataque-cab b { color: var(--ink); font-size: 12.5px; overflow-wrap: anywhere; }
+.docente-ataque-cab .ta-btn { flex: none; }
+.docente-ataque details { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 7px; }
+.docente-ataque summary { color: var(--accent-strong); font-size: 12px; font-weight: 800; cursor: pointer; }
+.docente-ataque-detalle { max-height: 250px; overflow-y: auto; margin-top: 7px; padding: 8px; border-radius: 8px; background: var(--bg); font-size: 12px; overflow-wrap: anywhere; }
+.docente-ataque-detalle p { margin: 0 0 8px; }
+.docente-ataque-detalle p:last-child { margin-bottom: 0; }
+
 /* ================= v2 · Anchos y mockup de chat ================= */
 body.pg-alumno:not(.ancho) main { max-width: 1400px; }
 .movil-fila .nom { display: flex; flex-direction: column; min-width: 0; }
@@ -1597,4 +1633,34 @@ body.pg-alumno .canvas-ctrl-btn {
 
 .pasos-bloqueados-aviso b {
   color: var(--ink);
+}
+
+@media (max-width: 760px) {
+  body.pg-profesor .top { gap: 7px; padding: 8px 10px; }
+  body.pg-profesor .marca { flex: 1 1 100%; font-size: 15px; }
+  body.pg-profesor .top .spacer { display: none; }
+  body.pg-profesor main { padding: 10px 10px 40px; gap: 10px; }
+  body.pg-profesor .card { padding: 14px; border-radius: 16px; }
+  body.pg-profesor .fila-sesion { align-items: stretch; }
+  body.pg-profesor .fila-sesion > .campo { flex: 1 1 100%; }
+  body.pg-profesor .campo input#inp-cod { width: 100%; }
+  body.pg-profesor #btn-siguiente-etapa { margin-left: 0; }
+  .etapas-barra { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .docente-panel-cab { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .docente-tiempo-progreso { margin-top: -6px; }
+  .docente-ataques { grid-template-columns: 1fr; }
+  body.pg-profesor .tabla-wrap { overscroll-behavior-x: contain; }
+  body.pg-profesor table { min-width: 760px; }
+}
+
+@media (max-width: 440px) {
+  body.pg-profesor .top .pill-cod { margin-left: auto; }
+  body.pg-profesor .top .ta-btn { flex: 1 1 auto; }
+  .etapas-barra { grid-template-columns: 1fr; }
+  .docente-reloj { flex-wrap: wrap; white-space: normal; }
+  .docente-acciones { padding: 9px; }
+  .docente-acciones > .ta-btn { width: 100%; }
+  .docente-ataque-cab { align-items: flex-start; flex-direction: column; }
+  .docente-ataque-cab .ta-btn { width: 100%; }
+  .docente-leyenda { gap: 7px 10px; }
 }
