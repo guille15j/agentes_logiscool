@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION_ESPERADA = 5;
+  var VERSION_ESPERADA = 6;
   var cfg = { appsScriptUrl: '', codigoDefecto: 'AGENTE1', pollMs: 3500 };
 
   var ETAPAS_BASE = [
@@ -31,6 +31,7 @@
     podio: [],
     progresoClase: null,
     despertadorHabilitado: false,
+    ajustes: { correoReal: false, diploma: false },
     etapas: ETAPAS_BASE,
     ataques: ATAQUES_BASE,
     corregidas: false,
@@ -39,6 +40,7 @@
 
   var toastTimer = null;
   var ultimoHtmlPanelEtapa = null;
+  var guardandoAjustesSesion = false;
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -142,6 +144,11 @@
       if (d.sesion.destacadoId !== undefined) state.destacadoId = d.sesion.destacadoId;
       if (typeof d.sesion.corregidas === 'boolean') state.corregidas = d.sesion.corregidas;
       if (typeof d.sesion.despertadorHabilitado === 'boolean') state.despertadorHabilitado = d.sesion.despertadorHabilitado;
+      var ajustesSesion = d.sesion.ajustes || {};
+      state.ajustes = {
+        correoReal: ajustesSesion.correoReal === true,
+        diploma: ajustesSesion.diploma === true
+      };
     }
     if (Array.isArray(d.alumnos)) state.alumnos = d.alumnos;
     if (Array.isArray(d.podio)) state.podio = d.podio;
@@ -248,6 +255,11 @@
       acciones = '<p class="docente-acciones-ayuda">Acompaña el trabajo con el guion y revisa el progreso del grupo.</p>';
     }
     if (etapa.id === 'usos' || etapa.id === 'construye') {
+      acciones += '<div class="docente-ajustes-sesion" id="ajustes-sesion-profesor" aria-label="Permisos del alumnado">' +
+        '<strong>Permisos del alumnado:</strong>' +
+        '<label><input id="ajuste-correo-real" type="checkbox"' + (state.ajustes.correoReal ? ' checked' : '') + '> Permitir envío de resumen por correo real</label>' +
+        '<label><input id="ajuste-diploma" type="checkbox"' + (state.ajustes.diploma ? ' checked' : '') + '> Permitir generar diploma descargable</label>' +
+        '</div>';
       acciones += state.despertadorHabilitado
         ? '<div class="docente-despertador-estado" role="status">⏰ Despertador desbloqueado para esta sesión.</div>'
         : '<div class="docente-despertador-control"><button type="button" class="ta-btn sec" data-desbloquear-despertador>⏰ Desbloquear Despertador</button>' +
@@ -537,6 +549,49 @@
     }
   }
 
+  async function guardarAjustesSesion(event) {
+    if (guardandoAjustesSesion) return;
+    var control = event.target;
+    var anterior = {
+      correoReal: state.ajustes.correoReal,
+      diploma: state.ajustes.diploma
+    };
+    var siguientes = {
+      correoReal: $('ajuste-correo-real').checked,
+      diploma: $('ajuste-diploma').checked
+    };
+    var correoControl = $('ajuste-correo-real');
+    var diplomaControl = $('ajuste-diploma');
+    state.ajustes = siguientes;
+    guardandoAjustesSesion = true;
+    correoControl.disabled = true;
+    diplomaControl.disabled = true;
+    try {
+      var respuesta = await enviarAccionProfesor('set_ajustes', { ajustes: siguientes });
+      if (!respuesta || !respuesta.ok) {
+        state.ajustes = anterior;
+        render();
+        mostrarToast(respuesta && (respuesta.error || respuesta.motivo)
+          ? (respuesta.error || respuesta.motivo)
+          : 'No se pudieron guardar los permisos de sesión');
+        return;
+      }
+      mostrarToast(control.id === 'ajuste-correo-real'
+        ? (siguientes.correoReal ? 'Correo real habilitado para la sesión' : 'Correo real deshabilitado')
+        : (siguientes.diploma ? 'Diplomas habilitados para la sesión' : 'Diplomas deshabilitados'));
+    } catch (error) {
+      state.ajustes = anterior;
+      render();
+      mostrarToast('No se pudieron guardar los permisos: ' + String(error && error.message ? error.message : error));
+    } finally {
+      guardandoAjustesSesion = false;
+      correoControl = $('ajuste-correo-real');
+      diplomaControl = $('ajuste-diploma');
+      if (correoControl) correoControl.disabled = false;
+      if (diplomaControl) diplomaControl.disabled = false;
+    }
+  }
+
   async function cargarEjemploDocente(ejemploId) {
     try {
       var respuesta = await enviarAccionProfesor('cargar_ejemplo', { ejemploId: ejemploId });
@@ -597,6 +652,9 @@
     if (ev.target === $('modal-backdrop')) $('modal-backdrop').hidden = true;
   });
   $('btn-exportar-csv').addEventListener('click', exportarCSV);
+  $('panel-etapa-docente').addEventListener('change', function (ev) {
+    if (ev.target.id === 'ajuste-correo-real' || ev.target.id === 'ajuste-diploma') guardarAjustesSesion(ev);
+  });
   $('btn-refrescar').addEventListener('click', async function () { await consultarProfesor(); mostrarToast('Actualizado'); });
 
   (async function init() {

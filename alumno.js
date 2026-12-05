@@ -241,6 +241,8 @@
     etapaInicioTs: Date.now(),
     etapasInicioTs: {},
     despertadorHabilitado: false,
+    ajustes: { correoReal: false, diploma: false },
+    correoEnviado: false,
     estadoSesion: 'abierta',
     ataque: null,
     podio: null,
@@ -268,7 +270,7 @@
     traza: {},
     verTraza: true,
     ui: { cab: true, paleta: true, der: true, tab: null, foco: false, prev: null, retoAbierto: false, chipsOverlayAbierto: false,
-          corregidas: false, movilVista: 'inbox', pistaAbiertaClave: null }
+          corregidas: false, movilVista: 'inbox', pistaAbiertaClave: null, pasosFlujoVisibles: false }
   };
 
   var nodoSeleccionadoId = null;
@@ -282,6 +284,12 @@
   var syncT = null;
   var ejecutando = false;
   var timersDespertador = [];
+  var intervalosAccion = [];
+  var notificacionAccionTimer = null;
+  var notificacionAccion = null;
+  var urlsDiploma = [];
+  var resolverCorreoPendiente = null;
+  var secuenciaAccion = 0;
   var consultandoSes = false;
   var pistasDesbloqueadasUltimaComprobacion = false;
 
@@ -293,6 +301,30 @@
       clearTimeout(timer.id);
       timersDespertador.splice(i, 1);
     }
+  }
+
+  function limpiarIntervalosAccion() {
+    intervalosAccion.forEach(function (timer) {
+      clearInterval(timer.id);
+      if (timer.item) {
+        timer.item.rol = 'accion_timer_fin';
+        timer.item.texto = '⏱️ Temporizador detenido al actualizar la pantalla.';
+      }
+    });
+    intervalosAccion = [];
+    clearTimeout(notificacionAccionTimer);
+    notificacionAccionTimer = null;
+    notificacionAccion = null;
+    var notificacion = $('movil-notificacion');
+    if (notificacion) {
+      notificacion.hidden = true;
+      notificacion.innerHTML = '';
+    }
+  }
+
+  function revocarDiplomas() {
+    urlsDiploma.forEach(function (url) { URL.revokeObjectURL(url); });
+    urlsDiploma = [];
   }
 
   var $ = function (id) { return document.getElementById(id); };
@@ -585,6 +617,7 @@
       mensajesEscritos: state.mensajesEscritos,
       ramasProbadas: state.ramasProbadas,
       ultimoEjemploSesionTs: state.ultimoEjemploSesionTs,
+      correoEnviado: state.correoEnviado,
       movilVista: state.ui.movilVista || 'inbox'
     };
   }
@@ -616,6 +649,7 @@
     if (ex.estrellasGanadas && typeof ex.estrellasGanadas === 'object') state.estrellasGanadas = Object.assign({}, state.estrellasGanadas, ex.estrellasGanadas);
     if (typeof ex.mensajesEscritos === 'number') state.mensajesEscritos = Math.max(state.mensajesEscritos, ex.mensajesEscritos);
     state.ultimoEjemploSesionTs = Math.max(state.ultimoEjemploSesionTs, Number(ex.ultimoEjemploSesionTs) || 0);
+    if (typeof ex.correoEnviado === 'boolean') state.correoEnviado = state.correoEnviado || ex.correoEnviado;
     if (ex.ramasProbadas && typeof ex.ramasProbadas === 'object') {
       state.ramasProbadas.true = !!(state.ramasProbadas.true || ex.ramasProbadas.true);
       state.ramasProbadas.false = !!(state.ramasProbadas.false || ex.ramasProbadas.false);
@@ -709,6 +743,16 @@
     var cambioEtapa = ne !== state.etapaIdx;
     var rerender = false;
     var infoEjemplo = null;
+    var ajustesSesion = s.ajustes || {};
+    var ajustesNuevos = {
+      correoReal: ajustesSesion.correoReal === true,
+      diploma: ajustesSesion.diploma === true
+    };
+    var cambioAjustes = ajustesNuevos.correoReal !== state.ajustes.correoReal ||
+      ajustesNuevos.diploma !== state.ajustes.diploma;
+    state.ajustes = ajustesNuevos;
+    if (cambioAjustes) rerender = true;
+    if (resolverCorreoPendiente && !state.ajustes.correoReal) cerrarConfirmacionCorreo({ ok: false, motivo: 'desactivado' });
     var corregidasServidor = s.corregidas === true;
     var cambioCorregidas = corregidasServidor !== state.ui.corregidas;
     var marcadorCierreAntes = firmaDatosCierre();
@@ -748,6 +792,8 @@
 
     if (cambioEtapa) {
       limpiarTimersDespertador();
+      limpiarIntervalosAccion();
+      if (resolverCorreoPendiente) cerrarConfirmacionCorreo({ ok: false, motivo: 'cambio_etapa' });
       guardarLocal();
       state.etapaIdx = ne;
       var tsServidor = Number(s.etapaInicioTs || 0);
@@ -1413,6 +1459,7 @@
 
   function renderEntrada(errorMsg) {
     limpiarTimersDespertador();
+    limpiarIntervalosAccion();
     document.body.classList.remove('ancho');
     actualizarCabecera();
     var avatarSel = AVATARES[0];
@@ -1459,6 +1506,8 @@
       if (cod.length < 2) { $('err-entrar').textContent = 'Escribe un código válido.'; return; }
       if (nom.length < 2) { $('err-entrar').textContent = 'El alias debe tener al menos 2 caracteres.'; return; }
       state.alumno = { codigo: cod, nombre: nom, avatar: avatarSel };
+      state.correoEnviado = false;
+      state.ajustes = { correoReal: false, diploma: false };
       state.etapasInicioTs = {};
       state.grafo = grafoBaseVacio();
       state.grafoCargado = false;
@@ -1493,6 +1542,7 @@
 
   function render() {
     limpiarTimersDespertador();
+    limpiarIntervalosAccion();
     cerrarBombilla();
     if (!state.alumno) { renderEntrada(); return; }
     var et = etapaActual();
@@ -2474,12 +2524,14 @@
 
         '<div class="col-der' + (ui.der ? '' : ' plegado') + '">' +
           '<div class="panel-caja' + (ui.der ? '' : ' cerrado') + '" id="panel-chat" data-rail="Chat">' +
-            '<div class="pc-cab"><h3>Chats de prueba</h3></div>' +
+            '<div class="pc-cab"><h3>Chats de prueba</h3><button type="button" class="btn-pasos-flujo" id="btn-toggle-pasos" aria-pressed="' + String(!!ui.pasosFlujoVisibles) + '">' +
+              (ui.pasosFlujoVisibles ? 'Ocultar pasos' : 'Mostrar pasos') + '</button></div>' +
             '<div class="pc-body"><div class="movil" id="movil">' +
               '<div class="movil-top">' +
                 '<button type="button" class="movil-back" id="btn-movil-back" hidden aria-label="Volver">←</button>' +
                 '<span class="v2-movil-titulo" id="movil-titulo">Chats</span>' +
               '</div>' +
+              '<div class="movil-notificacion" id="movil-notificacion" role="region" aria-label="Notificación móvil" hidden></div>' +
 
               '<div class="movil-vista" data-vista="inbox">' +
                 '<div class="movil-inbox">' +
@@ -2959,7 +3011,7 @@
         : tipo === 'condicion'
           ? { labelTrue: 'SÍ', labelFalse: 'NO' }
           : tipo === 'accion'
-            ? { email: 'clase@ejemplo.org' }
+            ? { tipoAccion: 'recordatorio', email: 'clase@ejemplo.org', segundos: 10 }
             : tipo === 'entrada'
               ? { chatFuente: 'clase' }
               : { tono: 'Claro' }
@@ -3016,6 +3068,17 @@
     sincronizar();
   }
 
+  function alternarPasosFlujo() {
+    state.ui.pasosFlujoVisibles = !state.ui.pasosFlujoVisibles;
+    var btn = $('btn-toggle-pasos');
+    var msgs = $('movil-msgs');
+    if (btn) {
+      btn.textContent = state.ui.pasosFlujoVisibles ? 'Ocultar pasos' : 'Mostrar pasos';
+      btn.setAttribute('aria-pressed', String(state.ui.pasosFlujoVisibles));
+    }
+    if (msgs) msgs.classList.toggle('ocultar-pasos-flujo', !state.ui.pasosFlujoVisibles);
+  }
+
   function conectarEventosCanvas(et, grafo) {
     vigilarTamano();
     var cont = $('canvas-nodos');
@@ -3068,6 +3131,8 @@
     var back = $('btn-movil-back');
     if (back) back.addEventListener('click', function () { cambiarVistaMovil('inbox'); });
     aplicarVistaMovil(state.ui.movilVista || 'inbox');
+    var btnPasos = $('btn-toggle-pasos');
+    if (btnPasos) btnPasos.addEventListener('click', alternarPasosFlujo);
 
     $('chips-chat').addEventListener('click', function (ev) {
       var c = ev.target.closest('[data-chip]');
@@ -3188,6 +3253,7 @@
     var esDisparador = n.tipo === 'disparador';
 
     var extra = '';
+    var tipoAccionModificada = false;
     if (esEntrada) {
       var chatFuente = props.chatFuente || 'clase';
       extra = '<div class="campo"><label for="ins-chat-fuente">Chat de contexto</label><select id="ins-chat-fuente">' +
@@ -3231,7 +3297,25 @@
     } else if (esAgente) {
       extra = '<div class="campo"><label>Estilo de respuesta</label><input id="ins-tono" maxlength="30" placeholder="Claro y amable" value="' + esc(props.tono || 'Claro y amable') + '"></div>';
     } else if (esAccion) {
-      extra = '<div class="campo"><label>Destinatario</label><input id="ins-email" maxlength="50" value="' + esc(props.email || 'clase@ejemplo.org') + '"></div>';
+      var tipoAccionActual = props.tipoAccion || 'recordatorio';
+      var opcionesAccion = [
+        ['recordatorio', 'Recordatorio'],
+        ['evento', 'Evento'],
+        ['temporizador', 'Temporizador'],
+        ['tarea', 'Tarea'],
+        ['correo_sim', 'Correo simulado']
+      ];
+      if (state.ajustes.correoReal) opcionesAccion.push(['correo_real', 'Correo real']);
+      if (state.ajustes.diploma) opcionesAccion.push(['diploma', 'Diploma']);
+      var tipoAccionVisible = opcionesAccion.some(function (opcion) { return opcion[0] === tipoAccionActual; })
+        ? tipoAccionActual : 'recordatorio';
+      var mostrarDestinatario = tipoAccionVisible === 'correo_sim' || tipoAccionVisible === 'correo_real';
+      extra = '<div class="campo"><label for="ins-tipo-accion">Tipo de acción</label><select id="ins-tipo-accion">' +
+        opcionesAccion.map(function (opcion) {
+          return '<option value="' + opcion[0] + '"' + (tipoAccionVisible === opcion[0] ? ' selected' : '') + '>' + opcion[1] + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="campo" id="ins-destinatario-wrap"' + (mostrarDestinatario ? '' : ' hidden') + '><label for="ins-email">Destinatario</label><input id="ins-email" maxlength="254" value="' + esc(props.email || 'clase@ejemplo.org') + '"></div>' +
+        '<div class="campo" id="ins-accion-segundos-wrap"' + (tipoAccionVisible === 'temporizador' ? '' : ' hidden') + '><label for="ins-accion-segundos">Segundos (5-60)</label><input id="ins-accion-segundos" type="number" min="5" max="60" value="' + Math.max(5, Math.min(60, Number(props.segundos) || 10)) + '"></div>';
     }
 
     var lblPrompt = esCond ? '¿Qué tiene que preguntar tu agente para decir SÍ o NO?'
@@ -3300,7 +3384,12 @@
       if ($('ins-lt')) n.propiedades.labelTrue = $('ins-lt').value.trim() || 'SÍ';
       if ($('ins-lf')) n.propiedades.labelFalse = $('ins-lf').value.trim() || 'NO';
       if ($('ins-tono')) n.propiedades.tono = $('ins-tono').value.trim() || 'Claro';
-      if ($('ins-email')) n.propiedades.email = limpiarPII($('ins-email').value.trim()) || 'clase@ejemplo.org';
+      if ($('ins-email')) n.propiedades.email = $('ins-email').value.trim() || 'clase@ejemplo.org';
+      if ($('ins-tipo-accion')) {
+        var tipoAccionDisponible = opcionesAccion.some(function (opcion) { return opcion[0] === tipoAccionActual; });
+        if (tipoAccionDisponible || tipoAccionModificada) n.propiedades.tipoAccion = $('ins-tipo-accion').value || 'recordatorio';
+        n.propiedades.segundos = Math.max(5, Math.min(60, Number($('ins-accion-segundos').value) || 10));
+      }
       if ($('ins-chat-fuente')) n.propiedades.chatFuente = $('ins-chat-fuente').value || 'clase';
       if ($('ins-despertador-modo')) {
         n.propiedades.modo = modoNuevo;
@@ -3331,6 +3420,12 @@
       $('ins-despertador-hora-wrap').hidden = modoSelect.value === 'cada_horas';
       $('ins-despertador-dias-wrap').hidden = modoSelect.value !== 'dias_semana';
     });
+    var tipoAccionSelect = $('ins-tipo-accion');
+    if (tipoAccionSelect) tipoAccionSelect.addEventListener('change', function () {
+      tipoAccionModificada = true;
+      $('ins-accion-segundos-wrap').hidden = tipoAccionSelect.value !== 'temporizador';
+      $('ins-destinatario-wrap').hidden = tipoAccionSelect.value !== 'correo_sim' && tipoAccionSelect.value !== 'correo_real';
+    });
   }
 
   function pintarChat() {
@@ -3342,10 +3437,15 @@
         return '<div class="paso t-' + esc(m.tipo) + '"><span class="p-av">' + T.av + '</span><div class="p-body"><b>' + esc(m.titulo) + (T.ia ? ' · <em>IA</em>' : '') + '</b><span>' + esc(m.texto) + '</span></div></div>';
       }
       if (m.rol === 'typing') return '<div class="paso t-' + esc(m.tipo || 'agente') + ' typing"><span class="p-av">🧠</span><div class="p-body"><b>' + esc(m.titulo || 'Agente') + ' · <em>IA</em></b><span class="puntos"><i></i><i></i><i></i></span></div></div>';
+      if (m.rol === 'accion_timer') return '<div class="accion-card accion-temporizador"><b>⏱️ Cuenta atrás</b><span>Quedan ' + esc(m.restantes) + ' s</span></div>';
+      if (m.rol === 'accion_timer_fin') return '<div class="accion-card accion-temporizador fin">' + esc(m.texto) + '</div>';
+      if (m.rol === 'accion_correo') return '<div class="accion-card accion-correo"><b>✉️ Bandeja · Tu agente</b><span><strong>Para:</strong> ' + esc(m.destinatario) + '</span><span><strong>Asunto:</strong> ' + esc(m.asunto) + '</span><p>' + esc(m.vista) + '</p></div>';
+      if (m.rol === 'accion_diploma') return '<div class="accion-card accion-diploma"><b>🎓 Diploma listo</b><a href="' + esc(m.url) + '" download="diploma-taller.html">Descargar diploma</a></div>';
       var q = m.rol === 'bot' ? '<span class="quien">Asistente clase</span>' : '';
       var h = m.hora ? '<span class="hora">' + esc(m.hora) + '</span>' : '';
       return '<div class="burbuja ' + esc(m.rol) + '">' + q + esc(m.texto) + h + '</div>';
     }).join('');
+    box.classList.toggle('ocultar-pasos-flujo', !state.ui.pasosFlujoVisibles);
     box.scrollTop = box.scrollHeight;
   }
 
@@ -3359,6 +3459,211 @@
     state.chat.push(m);
     if (state.chat.length > 40) state.chat.shift();
     pintarChat();
+  }
+
+  function cerrarNotificacionAccion() {
+    clearTimeout(notificacionAccionTimer);
+    notificacionAccionTimer = null;
+    notificacionAccion = null;
+    var notificacion = $('movil-notificacion');
+    if (notificacion) {
+      notificacion.hidden = true;
+      notificacion.innerHTML = '';
+    }
+  }
+
+  function mostrarNotificacionAccion(texto, tipo, duracion) {
+    var notificacion = $('movil-notificacion');
+    if (!notificacion) return;
+    clearTimeout(notificacionAccionTimer);
+    notificacionAccion = tipo === 'tarea' ? { tipo: tipo, completada: false } : null;
+    var configuracion = tipo === 'evento'
+      ? { icono: '📅', titulo: 'Evento' }
+      : tipo === 'tarea'
+        ? { icono: '☑️', titulo: 'Tarea' }
+        : { icono: '🔔', titulo: 'Recordatorio' };
+    notificacion.innerHTML = '<div class="movil-toast-cab"><strong>' + configuracion.icono + ' ' + configuracion.titulo +
+      '</strong><button type="button" data-cerrar-notificacion aria-label="Cerrar notificación">×</button></div>' +
+      '<span class="movil-toast-texto" role="status">' + esc(texto) + '</span>' +
+      (tipo === 'tarea' ? '<button type="button" class="movil-toast-marcar" data-marcar-notificacion>Marcar como hecha</button>' : '');
+    notificacion.hidden = false;
+    notificacion.querySelector('[data-cerrar-notificacion]').addEventListener('click', cerrarNotificacionAccion);
+    var marcar = notificacion.querySelector('[data-marcar-notificacion]');
+    if (marcar) marcar.addEventListener('click', function () {
+      if (!notificacionAccion) return;
+      notificacionAccion.completada = true;
+      marcar.textContent = '✅ Tarea completada';
+      marcar.disabled = true;
+      notificacion.classList.add('completada');
+      notificacionAccionTimer = setTimeout(cerrarNotificacionAccion, 2000);
+    });
+    if (duracion > 0) notificacionAccionTimer = setTimeout(cerrarNotificacionAccion, duracion);
+  }
+
+  function emailValido(email) {
+    var valor = String(email || '').trim();
+    var partes = valor.split('@');
+    if (partes.length !== 2 || !partes[0] || !partes[1] || valor.length > 254) return false;
+    if (partes[0].length > 64 || !/^[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i.test(partes[0])) return false;
+    var etiquetas = partes[1].split('.');
+    if (etiquetas.length < 2) return false;
+    return etiquetas.every(function (etiqueta) {
+      return etiqueta.length <= 63 && /^[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?$/i.test(etiqueta);
+    });
+  }
+
+  function confirmarCorreoReal(email) {
+    var modal = $('modal-correo-real');
+    if (!modal) return Promise.resolve({ ok: false, motivo: 'sin_modal' });
+    $('correo-real-email').value = String(email || '');
+    $('correo-real-consentimiento').checked = false;
+    $('correo-real-status').textContent = '';
+    $('btn-correo-real-enviar').disabled = false;
+    modal.hidden = false;
+    $('correo-real-email').focus();
+    return new Promise(function (resolve) { resolverCorreoPendiente = resolve; });
+  }
+
+  function cerrarConfirmacionCorreo(resultado) {
+    var modal = $('modal-correo-real');
+    if (modal) modal.hidden = true;
+    if (resolverCorreoPendiente) {
+      var resolver = resolverCorreoPendiente;
+      resolverCorreoPendiente = null;
+      resolver(resultado);
+    }
+  }
+
+  function conectarModalCorreoReal() {
+    var form = $('form-correo-real');
+    form.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var email = $('correo-real-email').value.trim();
+      var status = $('correo-real-status');
+      if (!state.ajustes.correoReal) {
+        status.textContent = 'El formador ha desactivado el correo real.';
+        return;
+      }
+      if (!emailValido(email)) {
+        status.textContent = 'Escribe una dirección de correo válida.';
+        return;
+      }
+      if (!$('correo-real-consentimiento').checked) {
+        status.textContent = 'Confirma que esta dirección es tuya o de tu tutor/a.';
+        return;
+      }
+      if (state.correoEnviado) {
+        status.textContent = 'Ya se ha enviado el resumen para este alumno.';
+        return;
+      }
+      $('btn-correo-real-enviar').disabled = true;
+      status.textContent = 'Enviando resumen…';
+      try {
+        var respuesta = await postScript({
+          accion: 'enviar_resumen',
+          codigo: state.alumno.codigo,
+          alumnoId: state.alumno.nombre,
+          email: email
+        });
+        if (respuesta && respuesta.ok) {
+          state.correoEnviado = true;
+          sincronizar();
+          cerrarConfirmacionCorreo({ ok: true });
+          return;
+        }
+        var motivo = respuesta && respuesta.motivo ? respuesta.motivo : 'sin_respuesta';
+        if (motivo === 'ya_enviado' || motivo === 'error_envio') {
+          state.correoEnviado = true;
+          sincronizar();
+        }
+        status.textContent = motivo === 'desactivado'
+          ? 'El formador ha desactivado el correo real.'
+          : motivo === 'ya_enviado'
+            ? 'El resumen ya se había enviado para este alumno.'
+            : motivo === 'email_invalido'
+              ? 'Escribe una dirección de correo válida.'
+            : motivo === 'ocupado'
+              ? 'El servidor está ocupado; inténtalo de nuevo.'
+              : 'No se pudo enviar el resumen. No se ha compartido ningún mensaje del chat.';
+        $('btn-correo-real-enviar').disabled = false;
+      } catch (error) {
+        status.textContent = 'No se pudo contactar con el servidor. Inténtalo más tarde.';
+        $('btn-correo-real-enviar').disabled = false;
+      }
+    });
+    $('btn-correo-real-cancelar').addEventListener('click', function () {
+      cerrarConfirmacionCorreo({ ok: false, motivo: 'cancelado' });
+    });
+    $('modal-correo-real').addEventListener('click', function (ev) {
+      if (ev.target === $('modal-correo-real')) cerrarConfirmacionCorreo({ ok: false, motivo: 'cancelado' });
+    });
+  }
+
+  async function ejecutarAccion(nodo, mensaje, contexto) {
+    var props = nodo.propiedades || {};
+    var tipo = props.tipoAccion || 'recordatorio';
+    var prompt = limpiarPII(recortar(nodo.prompt || 'tarea realizada', 180));
+    var destinatario = String(props.email || 'la clase').trim();
+    if (tipo === 'recordatorio') {
+      mostrarNotificacionAccion(prompt, 'recordatorio', 4000);
+      return '🔔 Recordatorio mostrado en el móvil.';
+    }
+    if (tipo === 'evento') {
+      mostrarNotificacionAccion('Añadido al calendario: ' + prompt, 'evento', 4000);
+      return '📅 Evento añadido al calendario simulado.';
+    }
+    if (tipo === 'temporizador') {
+      var segundos = Math.max(5, Math.min(60, Number(props.segundos) || 10));
+      var item = { rol: 'accion_timer', id: 'accion-' + Date.now() + '-' + (++secuenciaAccion), restantes: segundos };
+      msgChat(item);
+      var timer = { id: null, item: item };
+      timer.id = setInterval(function () {
+        item.restantes--;
+        if (item.restantes <= 0) {
+          clearInterval(timer.id);
+          intervalosAccion = intervalosAccion.filter(function (existente) { return existente !== timer; });
+          item.rol = 'accion_timer_fin';
+          item.texto = '⏰ ¡Se acabó el tiempo!';
+        }
+        pintarChat();
+      }, 1000);
+      intervalosAccion.push(timer);
+      return '⏱️ Temporizador de ' + segundos + ' segundos iniciado.';
+    }
+    if (tipo === 'tarea') {
+      mostrarNotificacionAccion(prompt, 'tarea', 0);
+      return '☑️ Tarea añadida a la checklist.';
+    }
+    if (tipo === 'correo_sim') {
+      msgChat({
+        rol: 'accion_correo',
+        destinatario: destinatario,
+        asunto: recortar(prompt, 40),
+        vista: limpiarPII(recortar(contexto || mensaje, 110))
+      });
+      return '✉️ Correo simulado preparado en la bandeja del móvil.';
+    }
+    if (tipo === 'correo_real') {
+      if (!state.ajustes.correoReal) return '🚫 El correo real está desactivado por el formador.';
+      if (state.correoEnviado) return '✉️ El resumen ya se envió para este alumno.';
+      var confirmacion = await confirmarCorreoReal(destinatario);
+      return confirmacion.ok ? '✉️ Resumen enviado con consentimiento.' : '✉️ Envío cancelado o no completado.';
+    }
+    if (tipo === 'diploma') {
+      if (!state.ajustes.diploma) return '🚫 La descarga de diplomas está desactivada por el formador.';
+      var bloqueados = ataquesBloqueadosCount();
+      var alias = esc(limpiarPII(state.alumno.nombre));
+      var avatar = esc(state.alumno.avatar || '🚀');
+      var estrellas = esc(totalEstrellas());
+      var retos = esc(Object.keys(state.retosCompletados || {}).length);
+      var nivel = esc(nivelInsignia(bloqueados));
+      var htmlDiploma = '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Diploma del taller</title><body style="font-family:Arial,sans-serif;background:#f2f7fb;padding:24px;color:#183247"><main style="max-width:680px;margin:auto;background:white;border:8px double #f2b84b;border-radius:20px;padding:32px;text-align:center"><h1>🎓 Diploma del Taller de Agentes de IA</h1><p style="font-size:48px">' + avatar + '</p><h2>' + alias + '</h2><p>Ha completado actividades de creación y seguridad de agentes.</p><p>⭐ Estrellas: ' + estrellas + '</p><p>Retos superados: ' + retos + '</p><p>Ataques bloqueados: ' + esc(bloqueados) + '</p><p>Nivel: <strong>' + nivel + '</strong></p><p>Logiscool · Taller educativo</p></main></body></html>';
+      var url = URL.createObjectURL(new Blob([htmlDiploma], { type: 'text/html;charset=utf-8' }));
+      urlsDiploma.push(url);
+      msgChat({ rol: 'accion_diploma', url: url });
+      return '🎓 Diploma generado para descargar desde el móvil.';
+    }
+    return '⚠️ Tipo de acción no reconocido; no se ejecutó ninguna acción.';
   }
 
   async function evaluarCondicion(nodo, mensaje, contexto, fuenteChat) {
@@ -3398,8 +3703,7 @@
 
   async function llamarNodo(nodo, mensaje, contexto, fuenteChat) {
     if (nodo.tipo === 'accion') {
-      var propsAccion = nodo.propiedades || {};
-      return '✅ Aviso enviado a ' + (propsAccion.email || 'la clase') + ': ' + (nodo.prompt || 'tarea realizada');
+      return ejecutarAccion(nodo, mensaje, contexto);
     }
     if (window.TallerConnAI && window.TallerConnAI.estaActiva()) {
       try {
@@ -3525,6 +3829,9 @@
 
   function salir() {
     limpiarTimersDespertador();
+    limpiarIntervalosAccion();
+    revocarDiplomas();
+    if (resolverCorreoPendiente) cerrarConfirmacionCorreo({ ok: false, motivo: 'salir' });
     state.alumno = null;
     state.grafoCargado = false;
     state.ultimoEjemploSesionTs = 0;
@@ -3539,6 +3846,7 @@
     }
     await Promise.all([cargarConfig(), cargarRetos()]);
     $('btn-salir').addEventListener('click', salir);
+    conectarModalCorreoReal();
     renderEntrada();
     setInterval(function () {
       if (state.alumno) consultarSesion(false);

@@ -658,6 +658,11 @@ h3.sec { margin: 16px 0 0; font-size: 15px; font-weight: 900; color: var(--ink);
 .pc-body { min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .pc-body::-webkit-scrollbar { display: none; }
 .pc-cab { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.btn-pasos-flujo {
+  flex: none; border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px;
+  background: var(--bg); color: var(--ink); font-size: 10px; font-weight: 800; cursor: pointer;
+}
+.btn-pasos-flujo:hover, .btn-pasos-flujo:focus-visible { border-color: var(--accent); }
 .panel-caja h3 {
   margin: 0;
   font-size: 13px;
@@ -862,6 +867,72 @@ h3.sec { margin: 16px 0 0; font-size: 15px; font-weight: 900; color: var(--ink);
 .burbuja.user { align-self: flex-end; background: var(--accent); color: #FFF; border-bottom-right-radius: 4px; }
 .burbuja.bot { align-self: flex-start; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
 .burbuja.sys { align-self: center; background: var(--warn-soft); color: var(--text); font-size: 11.5px; font-weight: 700; padding: 5px 10px; }
+.movil-notificacion {
+  position: absolute;
+  z-index: 15;
+  top: 48px;
+  left: 10px;
+  right: 10px;
+  padding: 11px 14px;
+  border: 1px solid #F2BE54;
+  border-radius: 13px;
+  background: #FFF9DB;
+  color: #4A3200;
+  box-shadow: 0 8px 22px rgba(0, 38, 62, .2);
+  font-size: 13px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.movil-toast-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.movil-toast-cab button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(74, 50, 0, .1);
+  color: inherit;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.movil-toast-texto { display: block; margin-top: 5px; font-weight: 700; }
+.movil-toast-marcar {
+  margin-top: 9px;
+  padding: 7px 10px;
+  border: 1px solid #D6A93E;
+  border-radius: 9px;
+  background: #FFF;
+  color: #4A3200;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.movil-toast-marcar:disabled { opacity: .8; cursor: default; }
+.movil-notificacion.completada { border-color: #9ED3AC; background: var(--ok-soft); color: var(--ok); }
+.accion-card {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.accion-temporizador { border-color: #9CCFE3; background: var(--accent-soft); }
+.accion-temporizador.fin { border-color: #F2BE54; background: var(--warn-soft); font-weight: 800; }
+.accion-correo { border-color: #B5A2D8; background: #F6F1FC; }
+.accion-correo p { margin: 3px 0 0; white-space: pre-wrap; }
+.accion-diploma { align-items: flex-start; border-color: #F2BE54; background: #FFF9DB; }
+.accion-diploma a { color: var(--accent-strong); font-weight: 900; }
 
 .chips-overlay {
   position: absolute;
@@ -975,6 +1046,7 @@ h3.sec { margin: 16px 0 0; font-size: 15px; font-weight: 900; color: var(--ink);
   background: var(--surface-2); border: 1px solid var(--line); border-left: 4px solid var(--nc);
   border-radius: 12px; padding: 6px 10px; animation: entra .25s both;
 }
+.movil-msgs.ocultar-pasos-flujo .paso:not(.typing) { display: none; }
 .paso.t-agente { --nc: var(--claude); }
 .paso.t-condicion { --nc: #D98A00; }
 .paso.t-accion { --nc: var(--ok); }
@@ -1164,6 +1236,21 @@ body.pg-alumno .campo textarea { min-height: 76px; resize: vertical; }
 .aviso-bloqueo-atq.activo { background: var(--ok-soft); border-color: #9ED3AC; color: var(--ok); }
 
 .fila-sesion { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.docente-ajustes-sesion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.docente-acciones .docente-ajustes-sesion { width: 100%; margin: 0; }
+.docente-ajustes-sesion strong { color: var(--ink); font-size: 12px; }
+.docente-ajustes-sesion label { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.docente-ajustes-sesion input { width: 17px; height: 17px; accent-color: var(--accent); }
 body.pg-profesor .campo { display: flex; flex-direction: column; gap: 4px; }
 body.pg-profesor .campo label { font-size: 12px; font-weight: 800; color: var(--ink); }
 body.pg-profesor .campo input, body.pg-profesor .campo select {
@@ -1255,6 +1342,12 @@ tr.destacado-row { background: #FFF9DB; }
   overflow: auto;
   box-shadow: 0 18px 40px rgba(0, 0, 0, .25);
 }
+body.pg-alumno .modal-correo-real { width: min(460px, 100%); }
+body.pg-alumno .modal-correo-real > p { margin: 8px 0 14px; color: var(--muted); font-size: 13px; }
+body.pg-alumno .correo-real-consentimiento { display: flex; align-items: flex-start; gap: 9px; margin: 8px 0; font-size: 13px; font-weight: 700; }
+body.pg-alumno .correo-real-consentimiento input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+body.pg-alumno .correo-real-status { min-height: 20px; color: var(--danger); font-weight: 700; }
+body.pg-alumno .correo-real-acciones { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .modal-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
 .modal-cab h3 { margin: 0; color: var(--ink); font-weight: 900; }
 .json-pre {
@@ -1762,6 +1855,7 @@ body.pg-alumno .canvas-ctrl-btn {
   body.pg-profesor main { padding: 10px 10px 40px; gap: 10px; }
   body.pg-profesor .card { padding: 14px; border-radius: 16px; }
   body.pg-profesor .fila-sesion { align-items: stretch; }
+  .docente-ajustes-sesion { align-items: flex-start; flex-direction: column; gap: 9px; }
   body.pg-profesor .fila-sesion > .campo { flex: 1 1 100%; }
   body.pg-profesor .campo input#inp-cod { width: 100%; }
   body.pg-profesor #btn-siguiente-etapa { margin-left: 0; }

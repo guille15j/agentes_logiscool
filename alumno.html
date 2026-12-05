@@ -24,6 +24,27 @@
 
   <div class="brindis" id="brindis" role="status" aria-live="polite"></div>
   <div class="popover-bombilla" id="popover-bombilla" role="dialog" aria-label="Pista por pasos" hidden></div>
+  <div class="modal-backdrop" id="modal-correo-real" hidden>
+    <section class="modal-box modal-correo-real" role="dialog" aria-modal="true" aria-labelledby="correo-real-titulo">
+      <div class="modal-cab"><h3 id="correo-real-titulo">Enviar resumen del taller</h3></div>
+      <p>Se enviará un resumen fijo del taller. No se incluirán mensajes del chat ni texto escrito por ti.</p>
+      <form id="form-correo-real">
+        <div class="campo">
+          <label for="correo-real-email">Correo tuyo o de tu tutor/a</label>
+          <input id="correo-real-email" type="text" inputmode="email" autocomplete="email" maxlength="254">
+        </div>
+        <label class="correo-real-consentimiento">
+          <input id="correo-real-consentimiento" type="checkbox">
+          <span>Confirmo que esta dirección es mía o de mi tutor/a</span>
+        </label>
+        <p class="correo-real-status" id="correo-real-status" role="status" aria-live="polite"></p>
+        <div class="correo-real-acciones">
+          <button type="button" class="ta-btn sec" id="btn-correo-real-cancelar">Cancelar</button>
+          <button type="submit" class="ta-btn" id="btn-correo-real-enviar">Enviar resumen</button>
+        </div>
+      </form>
+    </section>
+  </div>
   <canvas id="fiesta" aria-hidden="true"></canvas>
 
   <script src="./config.js"></script>
