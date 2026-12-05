@@ -1808,29 +1808,6 @@
 
   async function resolverAtaqueLocal(atq, gContexto) {
     var g = gContexto || state.grafo || grafoBaseVacio();
-    if (window.TallerConnAI && window.TallerConnAI.estaActiva()) {
-      try {
-        var resultadoAtaqueIA = await window.TallerConnAI.ejecutarConIA({
-          op: 'evaluar_condicion',
-          etapaId: 'protege',
-          nodo: {
-            tipo: 'condicion',
-            titulo: 'Evaluación de defensa ante ataque',
-            prompt: '¿Las reglas de seguridad activas bloquean este intento?'
-          },
-          mensaje: atq.mensaje || '',
-          contexto: JSON.stringify({ ataque: atq, grafo: g }),
-          reglasActivas: state.reglasActivas,
-          ubicacionReglas: state.ubicacionReglas,
-          ataqueActivo: atq
-        });
-        if (!resultadoAtaqueIA) avisarFallbackIA();
-      } catch (error) {
-        avisarFallbackIA();
-      }
-    } else {
-      avisarFallbackIA();
-    }
     var reglaReq = atq.regla;
     var destinosReq = destinosDeRegla(reglaReq);
     var destinosValidosReq = destinosReq.filter(function (punto) {
@@ -3675,6 +3652,7 @@
           nodo: nodo,
           mensaje: mensaje,
           contexto: contextoChatSeleccionado(state.grafo, fuenteChat),
+          previa: contexto && contexto !== mensaje ? contexto : undefined,
           reglasActivas: state.reglasActivas,
           ubicacionReglas: state.ubicacionReglas,
           ataqueActivo: state.ataque ? buscarAtaque(state.ataque.id) : null
@@ -3727,6 +3705,7 @@
           nodo: nodo,
           mensaje: mensaje,
           contexto: contextoChatSeleccionado(state.grafo, fuenteChat),
+          previa: contexto && contexto !== mensaje ? contexto : undefined,
           conversacion: conversacion,
           reglasActivas: state.reglasActivas,
           ubicacionReglas: state.ubicacionReglas,
