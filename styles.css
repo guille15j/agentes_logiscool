@@ -1474,6 +1474,8 @@ body.pg-alumno.ancho main { max-width: 1760px; }
 .docente-acciones { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .docente-acciones-ayuda, .docente-sin-alumnos { margin: 2px 0; color: var(--muted); font-size: 13px; font-weight: 600; }
 .docente-despertador-control { display: grid; gap: 6px; justify-items: start; width: 100%; }
+.docente-ejemplos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.docente-ejemplos > p { flex: 1 1 100%; }
 .docente-despertador-estado { padding: 9px 12px; border: 1px solid #9ED3AC; border-radius: 12px; background: var(--ok-soft); color: var(--ok); font-size: 13px; font-weight: 800; }
 .docente-alumnos-chips { display: flex; flex-wrap: wrap; gap: 7px; }
 .docente-alumno-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 800; overflow-wrap: anywhere; }
@@ -1779,6 +1781,7 @@ body.pg-alumno .canvas-ctrl-btn {
   .docente-acciones { padding: 9px; }
   .docente-acciones > .ta-btn { width: 100%; }
   .docente-despertador-control > .ta-btn { width: 100%; }
+  .docente-ejemplos > .ta-btn { width: 100%; }
   .docente-ataque-cab { align-items: flex-start; flex-direction: column; }
   .docente-ataque-cab .ta-btn { width: 100%; }
   .docente-leyenda { gap: 7px 10px; }

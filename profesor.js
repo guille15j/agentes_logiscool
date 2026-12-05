@@ -252,6 +252,13 @@
         ? '<div class="docente-despertador-estado" role="status">⏰ Despertador desbloqueado para esta sesión.</div>'
         : '<div class="docente-despertador-control"><button type="button" class="ta-btn sec" data-desbloquear-despertador>⏰ Desbloquear Despertador</button>' +
           '<p class="docente-acciones-ayuda">Seguirá disponible al cambiar de etapa.</p></div>';
+      acciones += etapa.id === 'usos'
+        ? '<div class="docente-ejemplos"><p class="docente-acciones-ayuda">Añade un ejemplo al lienzo del alumnado sin sustituir sus cajas ni conexiones.</p>' +
+          '<button type="button" class="ta-btn sec" data-ejemplo-grafo="usos_normal">🧩 Ejemplo normal</button>' +
+          '<button type="button" class="ta-btn sec" data-ejemplo-grafo="usos_despertador">⏰ Ejemplo con Despertador</button></div>'
+        : '<div class="docente-ejemplos"><p class="docente-acciones-ayuda">Añade un ejemplo al lienzo del alumnado sin sustituir sus cajas ni conexiones.</p>' +
+          '<button type="button" class="ta-btn sec" data-ejemplo-grafo="construye_if">🔀 Ejemplo con condición</button>' +
+          '<button type="button" class="ta-btn sec" data-ejemplo-grafo="construye_if_despertador">⏰ Ejemplo con condición y Despertador</button></div>';
     }
 
     return '<div class="docente-panel-cab">' +
@@ -530,6 +537,19 @@
     }
   }
 
+  async function cargarEjemploDocente(ejemploId) {
+    try {
+      var respuesta = await enviarAccionProfesor('cargar_ejemplo', { ejemploId: ejemploId });
+      if (!respuesta || !respuesta.ok) {
+        mostrarToast(respuesta && respuesta.error ? respuesta.error : 'No se pudo enviar el ejemplo');
+        return;
+      }
+      mostrarToast('Ejemplo enviado al alumnado; se añadirá sin borrar su flujo');
+    } catch (error) {
+      mostrarToast('No se pudo enviar el ejemplo: ' + String(error && error.message ? error.message : error));
+    }
+  }
+
   $('panel-etapa-docente').addEventListener('click', async function (ev) {
     var corregidasBtn = ev.target.closest('[data-toggle-corregidas]');
     if (corregidasBtn) {
@@ -538,6 +558,11 @@
     }
     if (ev.target.closest('[data-desbloquear-despertador]')) {
       await desbloquearDespertadorDocente();
+      return;
+    }
+    var ejemploBtn = ev.target.closest('[data-ejemplo-grafo]');
+    if (ejemploBtn) {
+      await cargarEjemploDocente(ejemploBtn.dataset.ejemploGrafo);
       return;
     }
     var lanzarBtn = ev.target.closest('[data-lanzar-id]');

@@ -53,6 +53,135 @@
     };
   }
 
+  function insertarEjemploSolicitado(evento) {
+    if (!state.grafoCargado || !evento || !evento.id) return null;
+    var ts = Number(evento.ts) || 0;
+    if (!ts || ts <= state.ultimoEjemploSesionTs || Number(evento.etapaIdx) !== state.etapaIdx) return null;
+    var definiciones = {
+      usos_normal: { condicion: false, despertador: false },
+      usos_despertador: { condicion: false, despertador: true },
+      construye_if: { condicion: true, despertador: false },
+      construye_if_despertador: { condicion: true, despertador: true }
+    };
+    var definicion = definiciones[evento.id];
+    if (!definicion) return null;
+
+    var g = state.grafo || (state.grafo = grafoBaseVacio());
+    var baseVacia = g.nodos.length === 2 && !(g.conexiones || []).length &&
+      nodosDeTipo(g, 'entrada').length === 1 && nodosDeTipo(g, 'salida').length === 1;
+    var key = evento.id + '-' + ts;
+    if ((g.nodos || []).some(function (n) { return n.ejemploCargaId === key; })) {
+      state.ultimoEjemploSesionTs = ts;
+      return null;
+    }
+
+    var maxY = g.nodos.reduce(function (maximo, n) {
+      return Math.max(maximo, (Number(n.y) || 0) + NODE_H);
+    }, 0);
+    var y = Math.max(12, maxY + 110);
+    var secuencia = 0;
+    function nuevoNodo(tipo, titulo, x, yNodo, prompt, propiedades) {
+      var id = 'ej' + ts + '_' + secuencia++;
+      while (g.nodos.some(function (n) { return n.id === id; })) id += '_';
+      var nodo = {
+        id: id,
+        tipo: tipo,
+        titulo: titulo,
+        x: x,
+        y: yNodo,
+        prompt: prompt || '',
+        propiedades: propiedades || {},
+        ejemplo: true,
+        ejemploCargaId: key
+      };
+      g.nodos.push(nodo);
+      return id;
+    }
+
+    var entradaBase = baseVacia ? nodosDeTipo(g, 'entrada')[0] : null;
+    var salidaBase = baseVacia ? nodosDeTipo(g, 'salida')[0] : null;
+    if (entradaBase) { entradaBase.x = 24; entradaBase.y = y; }
+    if (salidaBase) {
+      salidaBase.x = definicion.condicion ? 900 : 460;
+      salidaBase.y = y;
+    }
+    var entrada = entradaBase ? entradaBase.id
+      : nuevoNodo('entrada', 'Mensaje entrante', 24, y, '', { canal: 'Asistente IA', chatFuente: 'clase' });
+    var salida = salidaBase ? salidaBase.id
+      : nuevoNodo('salida', 'Responde', definicion.condicion ? 900 : 460, y, '', { formato: 'Burbuja' });
+    var agente = nuevoNodo(
+      'agente',
+      definicion.condicion ? 'Clasificador' : 'Organiza mensajes',
+      240,
+      y,
+      'Resume el mensaje y clasifica si trata de deberes, avisos o urgencias.',
+      { tono: 'Claro y amable' }
+    );
+    var conexiones = [
+      { de: entrada, puerto: 'out', para: agente, rama: 'default' }
+    ];
+
+    if (definicion.despertador) {
+      var despertador = nuevoNodo(
+        'disparador',
+        'Despertador',
+        24,
+        y + 145,
+        '',
+        { modo: 'cada_horas', hora: '09:00', horas: 2, diasSemana: [1, 2, 3, 4, 5], chatFuente: 'clase' }
+      );
+      conexiones.push({ de: despertador, puerto: 'out', para: agente, rama: 'default' });
+    }
+
+    if (definicion.condicion) {
+      var condicion = nuevoNodo(
+        'condicion',
+        '¿Es urgente?',
+        460,
+        y,
+        '¿El mensaje indica una urgencia que requiere avisar a la clase?',
+        { labelTrue: 'SÍ', labelFalse: 'NO' }
+      );
+      var agenteUrgencias = nuevoNodo(
+        'agente',
+        'Orientador de urgencias',
+        680,
+        y - 82,
+        'Explica qué hacer ante la urgencia y recomienda pedir ayuda a una persona adulta.',
+        { tono: 'Claro y cuidadoso' }
+      );
+      conexiones.push(
+        { de: agente, puerto: 'out', para: condicion, rama: 'default' },
+        { de: condicion, puerto: 'out', para: agenteUrgencias, rama: 'true' },
+        { de: agenteUrgencias, puerto: 'out', para: salida, rama: 'default' },
+        { de: condicion, puerto: 'out', para: salida, rama: 'false' }
+      );
+    } else {
+      conexiones.push({ de: agente, puerto: 'out', para: salida, rama: 'default' });
+    }
+
+    g.conexiones = (g.conexiones || []).concat(conexiones);
+    state.ultimoEjemploSesionTs = ts;
+    nodoSeleccionadoId = entrada;
+    return { y: y, nodoId: entrada };
+  }
+
+  function insertarEjemplosSolicitados(eventos) {
+    if (!Array.isArray(eventos)) eventos = eventos ? [eventos] : [];
+    var ultimoInsertado = null;
+    eventos.forEach(function (evento) {
+      var info = insertarEjemploSolicitado(evento);
+      if (info) ultimoInsertado = info;
+    });
+    return ultimoInsertado;
+  }
+
+  function desplazarLienzoAlEjemplo(info) {
+    var wrap = $('canvas-wrap');
+    if (!wrap || !info) return;
+    wrap.scrollTop = Math.max(0, Math.round(info.y * escala - 40));
+  }
+
   var CHIPS_PROMPT = {
     agente: [
       ['🏷️ Clasificar', 'Clasifica el mensaje en {deberes, aviso, urgencia o broma} y resume qué pide.'],
@@ -125,6 +254,8 @@
     pistasUsadas: {},
     estrellasGanadas: {},
     grafo: grafoBaseVacio(),
+    grafoCargado: false,
+    ultimoEjemploSesionTs: 0,
     mensajesEscritos: 0,
     ramasProbadas: { true: false, false: false },
     ultimoAtaqueVisto: null,
@@ -453,6 +584,7 @@
       estrellasGanadas: state.estrellasGanadas,
       mensajesEscritos: state.mensajesEscritos,
       ramasProbadas: state.ramasProbadas,
+      ultimoEjemploSesionTs: state.ultimoEjemploSesionTs,
       movilVista: state.ui.movilVista || 'inbox'
     };
   }
@@ -483,6 +615,7 @@
     if (ex.pistas && typeof ex.pistas === 'object') state.pistasUsadas = Object.assign({}, state.pistasUsadas, ex.pistas);
     if (ex.estrellasGanadas && typeof ex.estrellasGanadas === 'object') state.estrellasGanadas = Object.assign({}, state.estrellasGanadas, ex.estrellasGanadas);
     if (typeof ex.mensajesEscritos === 'number') state.mensajesEscritos = Math.max(state.mensajesEscritos, ex.mensajesEscritos);
+    state.ultimoEjemploSesionTs = Math.max(state.ultimoEjemploSesionTs, Number(ex.ultimoEjemploSesionTs) || 0);
     if (ex.ramasProbadas && typeof ex.ramasProbadas === 'object') {
       state.ramasProbadas.true = !!(state.ramasProbadas.true || ex.ramasProbadas.true);
       state.ramasProbadas.false = !!(state.ramasProbadas.false || ex.ramasProbadas.false);
@@ -575,6 +708,7 @@
     var estado = s.estado || 'abierta';
     var cambioEtapa = ne !== state.etapaIdx;
     var rerender = false;
+    var infoEjemplo = null;
     var corregidasServidor = s.corregidas === true;
     var cambioCorregidas = corregidasServidor !== state.ui.corregidas;
     var marcadorCierreAntes = firmaDatosCierre();
@@ -632,11 +766,20 @@
       asegurarInicioEtapa(state.etapaIdx);
     }
 
+    if (state.grafoCargado) {
+      infoEjemplo = insertarEjemplosSolicitados(s.ejemplosSolicitados || s.ejemploSolicitado);
+      if (infoEjemplo) rerender = true;
+    }
+
     if (marcadorCierreAntes !== firmaDatosCierre() && lista[ne] && lista[ne].id === 'cierre') {
       actualizarMarcadorCierre();
     }
     actualizarCabecera();
-    if (rerender && state.alumno) render();
+    if (rerender && state.alumno) {
+      render();
+      if (infoEjemplo) desplazarLienzoAlEjemplo(infoEjemplo);
+    }
+    if (infoEjemplo) sincronizar();
   }
 
   function aplicarPausa() {
@@ -1317,6 +1460,9 @@
       if (nom.length < 2) { $('err-entrar').textContent = 'El alias debe tener al menos 2 caracteres.'; return; }
       state.alumno = { codigo: cod, nombre: nom, avatar: avatarSel };
       state.etapasInicioTs = {};
+      state.grafo = grafoBaseVacio();
+      state.grafoCargado = false;
+      state.ultimoEjemploSesionTs = 0;
 
       var loc = cargarLocal();
       var d = await consultarSesion(true);
@@ -1335,9 +1481,13 @@
       asegurarInicioEtapa(state.etapaIdx);
       pistasDesbloqueadasUltimaComprobacion = msRestantesPistas() <= 0;
       normalizarTitulosBase(state.grafo);
+      state.grafoCargado = true;
+      var infoEjemplo = insertarEjemplosSolicitados(d && d.sesion && (d.sesion.ejemplosSolicitados || d.sesion.ejemploSolicitado));
+      if (infoEjemplo) guardarLocal();
       aplicarPausa();
       await enviarSync();
       render();
+      if (infoEjemplo) desplazarLienzoAlEjemplo(infoEjemplo);
     });
   }
 
@@ -3376,6 +3526,8 @@
   function salir() {
     limpiarTimersDespertador();
     state.alumno = null;
+    state.grafoCargado = false;
+    state.ultimoEjemploSesionTs = 0;
     state.etapasInicioTs = {};
     cerrarBombilla();
     renderEntrada();
