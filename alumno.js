@@ -19,7 +19,7 @@
     disparador:{ av: '⏰', rol: 'Temporizador',          ia: false, vacio: 'Activa el flujo con el último mensaje del chat elegido', hace: 'Activa el flujo en el horario elegido y lee el último mensaje del chat seleccionado.', ejemplo: 'Cada 2 horas' },
     agente:    { av: '🧠', rol: 'Piensa y responde',    ia: true,  vacio: '✏️ Dile qué debe hacer', hace: 'Lee el mensaje y lo entiende, como un compi muy listo.', ejemplo: '«Es una duda de deberes»' },
     condicion: { av: '🔀', rol: 'Decide: ¿SÍ o NO?',    ia: true,  vacio: '✏️ Escribe tu pregunta de SÍ o NO', hace: 'Hace una pregunta y manda el mensaje por el camino SÍ o por el camino NO.', ejemplo: '¿Es urgente?' },
-    accion:    { av: '📧', rol: 'Hace algo',            ia: false, vacio: '✏️ Cuéntale qué debe hacer', hace: 'Hace una tarea, como avisar a la clase.', ejemplo: 'Avisar al delegado' },
+    accion:    { av: '📧', rol: 'Hace algo',            ia: true,  vacio: '✏️ Cuéntale qué debe hacer', hace: 'Hace una tarea, como avisar a la clase.', ejemplo: 'Avisar al delegado' },
     salida:    { av: '📤', rol: 'Responde en el chat',  ia: false, vacio: 'Lo que verá el chat', hace: 'Es la respuesta final que sale al chat.', ejemplo: 'La burbuja de respuesta' }
   };
 
@@ -3295,10 +3295,19 @@
         '<div class="campo" id="ins-accion-segundos-wrap"' + (tipoAccionVisible === 'temporizador' ? '' : ' hidden') + '><label for="ins-accion-segundos">Segundos (5-60)</label><input id="ins-accion-segundos" type="number" min="5" max="60" value="' + Math.max(5, Math.min(60, Number(props.segundos) || 10)) + '"></div>';
     }
 
-    var lblPrompt = esCond ? '¿Qué tiene que preguntar tu agente para decir SÍ o NO?'
+    var promptsAccion = {
+      recordatorio: { label: '¿Qué debe recordar?', placeholder: 'Ej. Recuerda traer el cuaderno mañana.' },
+      evento: { label: '¿Qué evento debe crear?', placeholder: 'Ej. Crear un evento para estudiar el viernes.' },
+      tarea: { label: '¿Qué tarea debe crear?', placeholder: 'Ej. Entregar la ficha de ejercicios.' },
+      correo_sim: { label: '¿Cómo debe responder al correo?', placeholder: 'Ej. Responde con amabilidad confirmando la recepción.' },
+      temporizador: { label: '¿Para qué es el temporizador?', placeholder: 'Ej. Recordar revisar la tarea al terminar.' }
+    };
+    var promptAccion = esAccion ? promptsAccion[tipoAccionVisible] : null;
+    var lblPrompt = esAccion && promptAccion ? promptAccion.label : esCond ? '¿Qué tiene que preguntar tu agente para decir SÍ o NO?'
       : esAgente ? 'Dile a tu agente qué hacer'
       : '¿Qué tiene que hacer esta caja?';
-    var phPrompt = esCond ? 'Ej. ¿El mensaje es urgente?' : 'Escribe aquí qué debe hacer…';
+    var phPrompt = esAccion && promptAccion ? promptAccion.placeholder
+      : esCond ? 'Ej. ¿El mensaje es urgente?' : 'Escribe aquí qué debe hacer…';
     var chips = (!esFija && !esDisparador && CHIPS_PROMPT[n.tipo])
       ? '<div class="chips-prompt" id="chips-prompt"><span class="chips-tit">Ideas rápidas (cambia lo que está entre {…}):</span>' +
           CHIPS_PROMPT[n.tipo].map(function (c) { return '<button type="button" class="chip" data-tpl="' + esc(c[1]) + '">' + esc(c[0]) + '</button>'; }).join('') +
@@ -3316,7 +3325,7 @@
       : '';
     box.innerHTML = encabezado + rolHtml + infoDespertador +
       '<div class="campo"><label>Nombre de la caja</label><input id="ins-titulo" maxlength="26" value="' + esc(n.titulo) + '"' + (esFija ? ' disabled' : '') + '></div>' +
-      (!esFija && !esDisparador ? '<div class="campo"><label>' + esc(lblPrompt) + '</label><textarea id="ins-prompt" maxlength="320" placeholder="' + esc(phPrompt) + '">' + esc(n.prompt) + '</textarea>' + chips + '</div>' : '') +
+      (!esFija && !esDisparador ? '<div class="campo"><label for="ins-prompt" id="ins-prompt-label">' + esc(lblPrompt) + '</label><textarea id="ins-prompt" maxlength="320" placeholder="' + esc(phPrompt) + '">' + esc(n.prompt) + '</textarea>' + chips + '</div>' : '') +
       extra +
       (!esFija || esEntrada ? '<div><button type="button" class="ta-btn" id="ins-guardar" style="width:100%">' + (esDisparador ? 'Guardar horario' : 'Aplicar cambios') + '</button></div>' : '');
 
@@ -3402,6 +3411,9 @@
       tipoAccionModificada = true;
       $('ins-accion-segundos-wrap').hidden = tipoAccionSelect.value !== 'temporizador';
       $('ins-destinatario-wrap').hidden = tipoAccionSelect.value !== 'correo_sim' && tipoAccionSelect.value !== 'correo_real';
+      var promptConfig = promptsAccion[tipoAccionSelect.value];
+      $('ins-prompt-label').textContent = promptConfig ? promptConfig.label : '¿Qué tiene que hacer esta caja?';
+      $('ins-prompt').placeholder = promptConfig ? promptConfig.placeholder : 'Escribe aquí qué debe hacer…';
     });
   }
 
@@ -3576,18 +3588,51 @@
     });
   }
 
-  async function ejecutarAccion(nodo, mensaje, contexto) {
+  async function redactarAccionIA(nodo, tipo, mensaje, contexto, fuenteChat) {
+    if (!window.TallerConnAI || !window.TallerConnAI.estaActiva()) {
+      avisarFallbackIA();
+      return null;
+    }
+    var props = nodo.propiedades || {};
+    try {
+      var resultado = await window.TallerConnAI.ejecutarConIA({
+        op: 'ejecutar_accion',
+        etapaId: (etapaActual() || {}).id,
+        nodo: nodo,
+        tipoAccion: tipo,
+        destinatario: props.email,
+        mensaje: mensaje,
+        previa: contexto && contexto !== mensaje ? contexto : '',
+        contexto: contextoChatSeleccionado(state.grafo, fuenteChat),
+        reglasActivas: state.reglasActivas,
+        ubicacionReglas: state.ubicacionReglas,
+        ataqueActivo: state.ataque ? buscarAtaque(state.ataque.id) : null
+      });
+      if (resultado && typeof resultado.texto === 'string' && resultado.texto) return resultado;
+      avisarFallbackIA();
+    } catch (error) {
+      console.error('No se pudo redactar la acción con IA; se usará el texto configurado.', error);
+      avisarFallbackIA();
+    }
+    return null;
+  }
+
+  async function ejecutarAccion(nodo, mensaje, contexto, fuenteChat) {
     var props = nodo.propiedades || {};
     var tipo = props.tipoAccion || 'recordatorio';
-    var prompt = limpiarPII(recortar(nodo.prompt || 'tarea realizada', 180));
     var destinatario = String(props.email || 'la clase').trim();
     if (tipo === 'recordatorio') {
-      mostrarNotificacionAccion(prompt, 'recordatorio', 4000);
-      return '🔔 Recordatorio mostrado en el móvil.';
+      var resultadoRecordatorio = await redactarAccionIA(nodo, tipo, mensaje, contexto, fuenteChat);
+      var textoRecordatorio = limpiarPII(recortar(resultadoRecordatorio && resultadoRecordatorio.texto || nodo.prompt || 'tarea realizada', 180));
+      mostrarNotificacionAccion(textoRecordatorio, 'recordatorio', 4000);
+      return '🔔 Recordatorio: ' + textoRecordatorio;
     }
     if (tipo === 'evento') {
-      mostrarNotificacionAccion('Añadido al calendario: ' + prompt, 'evento', 4000);
-      return '📅 Evento añadido al calendario simulado.';
+      var resultadoEvento = await redactarAccionIA(nodo, tipo, mensaje, contexto, fuenteChat);
+      var textoEvento = limpiarPII(recortar(resultadoEvento && resultadoEvento.texto || nodo.prompt || 'tarea realizada', 180));
+      var eventoVisible = (resultadoEvento && resultadoEvento.titulo ? resultadoEvento.titulo + ': ' : '') + textoEvento;
+      mostrarNotificacionAccion(eventoVisible, 'evento', 4000);
+      return '📅 Evento: ' + eventoVisible;
     }
     if (tipo === 'temporizador') {
       var segundos = Math.max(5, Math.min(60, Number(props.segundos) || 10));
@@ -3608,17 +3653,22 @@
       return '⏱️ Temporizador de ' + segundos + ' segundos iniciado.';
     }
     if (tipo === 'tarea') {
-      mostrarNotificacionAccion(prompt, 'tarea', 0);
-      return '☑️ Tarea añadida a la checklist.';
+      var resultadoTarea = await redactarAccionIA(nodo, tipo, mensaje, contexto, fuenteChat);
+      var textoTarea = limpiarPII(recortar(resultadoTarea && resultadoTarea.texto || nodo.prompt || 'tarea realizada', 180));
+      mostrarNotificacionAccion(textoTarea, 'tarea', 0);
+      return '☑️ Tarea: ' + textoTarea;
     }
     if (tipo === 'correo_sim') {
+      var resultadoCorreo = await redactarAccionIA(nodo, tipo, mensaje, contexto, fuenteChat);
+      var textoCorreo = limpiarPII(recortar(resultadoCorreo && resultadoCorreo.texto || nodo.prompt || 'tarea realizada', 180));
+      var asuntoCorreo = recortar(resultadoCorreo && resultadoCorreo.asunto || nodo.prompt, 40);
       msgChat({
         rol: 'accion_correo',
         destinatario: destinatario,
-        asunto: recortar(prompt, 40),
-        vista: limpiarPII(recortar(contexto || mensaje, 110))
+        asunto: asuntoCorreo,
+        vista: textoCorreo
       });
-      return '✉️ Correo simulado preparado en la bandeja del móvil.';
+      return '✉️ Borrador preparado: ' + asuntoCorreo + ' · ' + textoCorreo;
     }
     if (tipo === 'correo_real') {
       if (!state.ajustes.correoReal) return '🚫 El correo real está desactivado por el formador.';
@@ -3681,7 +3731,7 @@
 
   async function llamarNodo(nodo, mensaje, contexto, fuenteChat) {
     if (nodo.tipo === 'accion') {
-      return ejecutarAccion(nodo, mensaje, contexto);
+      return ejecutarAccion(nodo, mensaje, contexto, fuenteChat);
     }
     if (window.TallerConnAI && window.TallerConnAI.estaActiva()) {
       try {
@@ -3774,7 +3824,10 @@
         msgChat({ rol: 'paso', tipo: 'condicion', titulo: nodo.titulo, texto: (nodo.prompt || 'Condición') + ' → ' + etq });
         elegidas = salientes.filter(function (c) { return (c.rama || 'default') === (ok ? 'true' : 'false'); });
       } else if (nodo.tipo === 'agente' || nodo.tipo === 'accion') {
-        if (nodo.tipo === 'agente') {
+        var tipoAccion = (nodo.propiedades || {}).tipoAccion || 'recordatorio';
+        var mostrarTyping = nodo.tipo === 'agente' ||
+          ['recordatorio', 'evento', 'tarea', 'correo_sim'].indexOf(tipoAccion) !== -1;
+        if (mostrarTyping) {
           msgChat({ rol: 'typing', tipo: nodo.tipo, titulo: nodo.titulo });
           await esperar(280);
         }
