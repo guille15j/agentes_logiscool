@@ -312,6 +312,10 @@
 
   function render() {
     $('pill-codigo').textContent = state.codigo;
+    var configIA = window.TallerConnAI ? window.TallerConnAI.obtenerConfig() : null;
+    $('estado-ia').textContent = window.TallerConnAI && window.TallerConnAI.estaActiva()
+      ? 'IA: ON'
+      : (configIA && (configIA.iaActiva || configIA.apiKey) ? 'IA: OFF' : 'Emulación');
     var ep = $('pill-estado');
     var pausada = state.estado === 'pausada';
     ep.textContent = pausada ? '⏸ Pausada' : '● Abierta';

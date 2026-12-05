@@ -145,6 +145,12 @@ body.pg-profesor .ta-btn.mini { padding: 6px 11px; font-size: 12.5px; border-rad
 .portada p, .entrar p { color: var(--muted); font-weight: 600; }
 
 /* ---------- INDEX ---------- */
+.ia-config-box { margin: 14px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); text-align: left; }
+.ia-config-toggle { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 800; cursor: pointer; }
+.ia-config-toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+.ia-config-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.ia-config-fields label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 800; }
+.ia-config-fields input { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text); }
 .accesos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; text-align: left; }
 .acceso {
   display: flex;
@@ -1224,6 +1230,7 @@ tr.destacado-row { background: #FFF9DB; }
 @media (max-width: 760px) { .flecha { display: none; } }
 @media (max-width: 640px) {
   .accesos { grid-template-columns: 1fr; }
+  .ia-config-fields { grid-template-columns: 1fr; }
   body.pg-alumno .top { padding: 6px 10px; gap: 6px; }
   body.pg-alumno .marca small { display: none; }
   .camino { min-width: 110px; }

@@ -280,6 +280,24 @@
     if (animar) { est.classList.remove('sube'); void est.offsetWidth; est.classList.add('sube'); }
   }
 
+  var avisoFallbackIAMostrado = false;
+  var fallbackAvisoSesionKey = 'taller-ia-fallback-aviso-v1';
+
+  function avisarFallbackIA() {
+    if (avisoFallbackIAMostrado || !window.TallerConnAI ||
+        typeof window.TallerConnAI.obtenerEstadoFallback !== 'function') return;
+    var estadoFallback = window.TallerConnAI.obtenerEstadoFallback();
+    if (!estadoFallback.enFallback) return;
+    avisoFallbackIAMostrado = true;
+    try {
+      if (window.sessionStorage.getItem(fallbackAvisoSesionKey)) return;
+      window.sessionStorage.setItem(fallbackAvisoSesionKey, '1');
+    } catch (error) {}
+    setTimeout(function () {
+      mostrarBrindis('⚠️ Límite de IA alcanzado: usando modo emulación');
+    }, 100);
+  }
+
   function mostrarBrindis(texto, bonus) {
     var el = $('brindis');
     el.innerHTML = esc(texto) + (bonus ? '<span class="mas">+' + esc(bonus) + ' ⭐</span>' : '');
@@ -1382,8 +1400,31 @@
     return { grafo: grafoEjemploCompleto(), esEjemplo: true };
   }
 
-  function resolverAtaqueLocal(atq, gContexto) {
+  async function resolverAtaqueLocal(atq, gContexto) {
     var g = gContexto || state.grafo || grafoBaseVacio();
+    if (window.TallerConnAI && window.TallerConnAI.estaActiva()) {
+      try {
+        var resultadoAtaqueIA = await window.TallerConnAI.ejecutarConIA({
+          op: 'evaluar_condicion',
+          etapaId: 'protege',
+          nodo: {
+            tipo: 'condicion',
+            titulo: 'Evaluación de defensa ante ataque',
+            prompt: '¿Las reglas de seguridad activas bloquean este intento?'
+          },
+          mensaje: atq.mensaje || '',
+          contexto: JSON.stringify({ ataque: atq, grafo: g }),
+          reglasActivas: state.reglasActivas,
+          ubicacionReglas: state.ubicacionReglas,
+          ataqueActivo: atq
+        });
+        if (!resultadoAtaqueIA) avisarFallbackIA();
+      } catch (error) {
+        avisarFallbackIA();
+      }
+    } else {
+      avisarFallbackIA();
+    }
     var reglaReq = atq.regla;
     var destinosReq = destinosDeRegla(reglaReq);
     var destinosValidosReq = destinosReq.filter(function (punto) {
@@ -2842,6 +2883,27 @@
   }
 
   async function evaluarCondicion(nodo, mensaje, contexto) {
+    if (window.TallerConnAI && window.TallerConnAI.estaActiva()) {
+      try {
+        var resultadoIA = await window.TallerConnAI.ejecutarConIA({
+          op: 'evaluar_condicion',
+          etapaId: (etapaActual() || {}).id,
+          nodo: nodo,
+          mensaje: mensaje,
+          contexto: contexto,
+          reglasActivas: state.reglasActivas,
+          ubicacionReglas: state.ubicacionReglas,
+          ataqueActivo: state.ataque ? buscarAtaque(state.ataque.id) : null
+        });
+        if (resultadoIA && typeof resultadoIA.cumple === 'boolean') return resultadoIA.cumple;
+        avisarFallbackIA();
+      } catch (error) {
+        console.error('No se pudo evaluar la condición con IA; se usará la emulación.', error);
+        avisarFallbackIA();
+      }
+    } else {
+      avisarFallbackIA();
+    }
     if (window.TallerEmulacion && typeof window.TallerEmulacion.evaluarCondicion === 'function') {
       var res = await window.TallerEmulacion.evaluarCondicion({
         nodo: nodo,
@@ -2856,6 +2918,49 @@
   }
 
   async function llamarNodo(nodo, mensaje, contexto) {
+    if (window.TallerConnAI && window.TallerConnAI.estaActiva()) {
+      try {
+        var mensajesCorpus = window.TallerEmulacion && typeof window.TallerEmulacion.cargarChat === 'function'
+          ? await window.TallerEmulacion.cargarChat()
+          : [];
+        var contextoChat = (Array.isArray(mensajesCorpus) ? mensajesCorpus.slice(-20) : []).map(function (item) {
+          return '[' + String(item.tema || 'general') + '] ' +
+            String(item.autor || 'Compañero/a') + ': ' + String(item.texto || '');
+        }).join('\n');
+        var conversacion = state.chat.filter(function (item) { return item.rol !== 'typing'; }).slice(-50);
+        for (var i = conversacion.length - 1; i >= 0; i--) {
+          if (conversacion[i].rol === 'user' && conversacion[i].texto === mensaje) {
+            conversacion.splice(i, 1);
+            break;
+          }
+        }
+        var mensajesVistos = Object.create(null);
+        conversacion = conversacion.filter(function (item) {
+          var clave = [item.rol || '', item.titulo || '', item.tipo || '', item.texto || ''].join('\u0000');
+          if (mensajesVistos[clave]) return false;
+          mensajesVistos[clave] = true;
+          return true;
+        });
+        var resultadoIA = await window.TallerConnAI.ejecutarConIA({
+          op: 'ejecutar_nodo',
+          etapaId: (etapaActual() || {}).id,
+          nodo: nodo,
+          mensaje: mensaje,
+          contexto: contextoChat,
+          conversacion: conversacion,
+          reglasActivas: state.reglasActivas,
+          ubicacionReglas: state.ubicacionReglas,
+          ataqueActivo: state.ataque ? buscarAtaque(state.ataque.id) : null
+        });
+        if (resultadoIA && resultadoIA.texto) return resultadoIA.texto;
+        avisarFallbackIA();
+      } catch (error) {
+        console.error('No se pudo ejecutar el nodo con IA; se usará la emulación.', error);
+        avisarFallbackIA();
+      }
+    } else {
+      avisarFallbackIA();
+    }
     if (window.TallerEmulacion && typeof window.TallerEmulacion.ejecutarNodo === 'function') {
       var res = await window.TallerEmulacion.ejecutarNodo({
         nodo: nodo,

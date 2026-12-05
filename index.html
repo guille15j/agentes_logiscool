@@ -52,6 +52,24 @@
     <section class="card portada" style="margin-top:0;">
       <h1>Probar la demo ahora</h1>
       <p>Abre una pestaña como <b>Formador</b> y otra como <b>Alumno</b> con el mismo código (<b>AGENTE1</b>) para ver la sincronización en directo.</p>
+      <div id="panel-ia-index" class="ia-config-box">
+        <label class="ia-config-toggle" for="chk-ia-activa">
+          <input type="checkbox" id="chk-ia-activa">
+          <span>Activar conexión con IA</span>
+        </label>
+        <div id="aviso-fallback-ia" role="status" hidden style="margin-top:10px;padding:8px 10px;border-radius:9px;background:var(--warn-soft);color:var(--warn);font-size:12px;font-weight:800;">
+          Se activó el modo predeterminado de emulación por límite de cuota o fallo de la API.
+        </div>
+        <div id="ia-campos-credenciales" hidden>
+          <button type="button" class="ta-btn sec mini" id="btn-usar-defecto">Usar por defecto</button>
+          <div class="ia-config-fields">
+            <label>Proveedor<input id="inp-ia-proveedor" type="text" value="gemini"></label>
+            <label>Modelo<input id="inp-ia-modelo" type="text" value="gemini-2.5-flash"></label>
+            <label>Endpoint<input id="inp-ia-endpoint" type="url" autocomplete="off" placeholder="Opcional para Gemini"></label>
+            <label>API key<input id="inp-ia-apikey" type="password" autocomplete="new-password"></label>
+          </div>
+        </div>
+      </div>
       <div class="accesos">
         <button type="button" class="acceso" data-url="alumno.html" data-nombre="Alumno">
           <span class="ico">🚀</span>
@@ -117,15 +135,10 @@
 
         <div>
           <h3 class="sec" style="margin-top:0;">🛠️ Pendiente para funcionar con agentes reales</h3>
-          <p class="ayuda-mini" style="margin-top:4px;">Esta versión es una maqueta conceptual con respuestas simuladas. Para pasar a producción queda pendiente:</p>
+          <p class="ayuda-mini" style="margin-top:4px;">La aplicación usa emulación por defecto y permite activar opcionalmente una API de IA. Para completar las integraciones de producción queda pendiente:</p>
           <ol class="cierre-sigue">
-            <li>Conectar los nodos Agente IA a un modelo real mediante <b>Claude con API</b> o <b>Gemini con API</b>.</li>
             <li>Orquestar los flujos, webhooks y acciones externas reales conectando el lienzo con <b>Make</b> o <b>n8n</b>.</li>
-            <li>Sustituir la evaluación local de condiciones SÍ/NO por llamadas estructuradas a <b>Gemini API</b> o <b>Claude API</b>.</li>
-            <li>Configurar el backend definitivo con la tecnología ya implementada en la plataforma.</li>
-            <li>Inyectar en cada llamada a <b>Claude API</b> o <b>Gemini API</b> el contexto del chat y reglas activas.</li>
-            <li>Conectar la caja «Hacer algo» con envíos simulados o reales controlados.</li>
-            <li>Ajustar los ataques A1–A5 para que pongan a prueba inyecciones reales con <b>Claude API</b> o <b>Gemini API</b>, indicando contexto y rol de decisión (manteniendo la simulación como opción más recomendada por control y coste).</li>
+            <li>Integrar el resultado del modelo en la evaluación de los ataques A1–A5 para que sus respuestas influyan en la prueba de las reglas de seguridad (manteniendo la simulación como opción recomendada por control y coste).</li>
           </ol>
         </div>
       </div>
@@ -144,11 +157,44 @@
     </div>
   </div>
 
+  <script src="./config.js"></script>
+  <script src="./connAI.js"></script>
   <script>
   (function () {
     'use strict';
     var velo = document.getElementById('velo');
     var destino = '', origen = null;
+    var chkIA = document.getElementById('chk-ia-activa');
+    var camposIA = document.getElementById('ia-campos-credenciales');
+    var inputsIA = {
+      proveedor: document.getElementById('inp-ia-proveedor'),
+      modelo: document.getElementById('inp-ia-modelo'),
+      endpoint: document.getElementById('inp-ia-endpoint'),
+      apiKey: document.getElementById('inp-ia-apikey')
+    };
+
+    function pintarConfigIA(config) {
+      chkIA.checked = !!config.iaActiva;
+      camposIA.hidden = !chkIA.checked;
+      Object.keys(inputsIA).forEach(function (key) { inputsIA[key].value = config[key] || ''; });
+    }
+    function guardarConfigIA() {
+      var config = { iaActiva: chkIA.checked };
+      Object.keys(inputsIA).forEach(function (key) { config[key] = inputsIA[key].value.trim(); });
+      window.TallerConnAI.guardarConfig(config);
+      camposIA.hidden = !chkIA.checked;
+    }
+    pintarConfigIA(window.TallerConnAI.obtenerConfig());
+    var estadoFallbackIA = window.TallerConnAI.obtenerEstadoFallback();
+    if (estadoFallbackIA.enFallback) {
+      document.getElementById('aviso-fallback-ia').hidden = false;
+      pintarConfigIA(window.TallerConnAI.obtenerConfig());
+    }
+    chkIA.addEventListener('change', guardarConfigIA);
+    Object.keys(inputsIA).forEach(function (key) { inputsIA[key].addEventListener('change', guardarConfigIA); });
+    document.getElementById('btn-usar-defecto').addEventListener('click', function () {
+      pintarConfigIA(window.TallerConnAI.usarPorDefecto());
+    });
 
     function abrir(btn) {
       origen = btn;
