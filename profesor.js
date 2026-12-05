@@ -30,6 +30,7 @@
     alumnos: [],
     podio: [],
     progresoClase: null,
+    despertadorHabilitado: false,
     etapas: ETAPAS_BASE,
     ataques: ATAQUES_BASE,
     corregidas: false,
@@ -140,6 +141,7 @@
       if (d.sesion.ataque !== undefined) state.ataque = d.sesion.ataque;
       if (d.sesion.destacadoId !== undefined) state.destacadoId = d.sesion.destacadoId;
       if (typeof d.sesion.corregidas === 'boolean') state.corregidas = d.sesion.corregidas;
+      if (typeof d.sesion.despertadorHabilitado === 'boolean') state.despertadorHabilitado = d.sesion.despertadorHabilitado;
     }
     if (Array.isArray(d.alumnos)) state.alumnos = d.alumnos;
     if (Array.isArray(d.podio)) state.podio = d.podio;
@@ -244,6 +246,12 @@
       acciones = htmlAtaquesDocente();
     } else {
       acciones = '<p class="docente-acciones-ayuda">Acompaña el trabajo con el guion y revisa el progreso del grupo.</p>';
+    }
+    if (etapa.id === 'usos' || etapa.id === 'construye') {
+      acciones += state.despertadorHabilitado
+        ? '<div class="docente-despertador-estado" role="status">⏰ Despertador desbloqueado para esta sesión.</div>'
+        : '<div class="docente-despertador-control"><button type="button" class="ta-btn sec" data-desbloquear-despertador>⏰ Desbloquear Despertador</button>' +
+          '<p class="docente-acciones-ayuda">Seguirá disponible al cambiar de etapa.</p></div>';
     }
 
     return '<div class="docente-panel-cab">' +
@@ -482,6 +490,7 @@
     state.ataque = null;
     state.destacadoId = '';
     state.corregidas = false;
+    state.despertadorHabilitado = false;
     state.ataquesDetallesAbiertos = {};
     render();
     await enviarAccionProfesor('reiniciar_sesion', { etapaInicioTs: state.etapaInicioTs });
@@ -501,10 +510,34 @@
     mostrarToast('Ataque ' + atq.id + ' lanzado');
   }
 
+  async function desbloquearDespertadorDocente() {
+    if ([1, 2].indexOf(state.etapaIdx) === -1 || state.despertadorHabilitado) return;
+    state.despertadorHabilitado = true;
+    render();
+    try {
+      var respuesta = await enviarAccionProfesor('desbloquear_despertador');
+      if (!respuesta || !respuesta.ok) {
+        state.despertadorHabilitado = false;
+        render();
+        mostrarToast(respuesta && respuesta.error ? respuesta.error : 'No se pudo desbloquear el Despertador');
+        return;
+      }
+      mostrarToast('Despertador desbloqueado para esta sesión');
+    } catch (error) {
+      state.despertadorHabilitado = false;
+      render();
+      mostrarToast('No se pudo desbloquear el Despertador: ' + String(error && error.message ? error.message : error));
+    }
+  }
+
   $('panel-etapa-docente').addEventListener('click', async function (ev) {
     var corregidasBtn = ev.target.closest('[data-toggle-corregidas]');
     if (corregidasBtn) {
       await alternarCorregidasDocente();
+      return;
+    }
+    if (ev.target.closest('[data-desbloquear-despertador]')) {
+      await desbloquearDespertadorDocente();
       return;
     }
     var lanzarBtn = ev.target.closest('[data-lanzar-id]');

@@ -165,6 +165,8 @@
 
   function prepararContenido(ctx, config) {
     var nodo = ctx.nodo || {};
+    var tiposNodoIA = ['entrada', 'agente', 'condicion', 'accion', 'salida'];
+    var tipoNodoIA = tiposNodoIA.indexOf(nodo.tipo) !== -1 ? nodo.tipo : '';
     var mensaje = recortarMensaje(ctx.mensaje, limiteConfig(config, 'maxMensajeChars', 800));
     var contexto = String(ctx.contexto || '');
     var maxContexto = limiteConfig(config, 'maxContextoChars', 1500);
@@ -175,7 +177,7 @@
     return omitirVacios({
       etapaId: ctx.etapaId || '',
       nodo: {
-        tipo: nodo.tipo || '',
+        tipo: tipoNodoIA,
         titulo: nodo.titulo || '',
         prompt: nodo.prompt || '',
         propiedades: nodo.propiedades || {}

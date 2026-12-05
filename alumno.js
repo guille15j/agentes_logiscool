@@ -15,10 +15,11 @@
     '</svg>';
 
   var TIPOS = {
-    entrada:   { av: '📱', rol: 'Lee el mensaje',       ia: false, vacio: 'Aquí llega el mensaje del chat', hace: 'Recibe el mensaje que llega al chat.', ejemplo: '«¿Hay deberes?»' },
+    entrada:   { av: '📩', rol: 'Mensaje entrante',     ia: false, vacio: 'El mensaje enviado al asistente activa este flujo', hace: 'Inicia el flujo con el mensaje que envías al Asistente IA; el chat elegido aporta contexto.', ejemplo: '«¿Hay deberes?»' },
+    disparador:{ av: '⏰', rol: 'Temporizador',          ia: false, vacio: 'Activa el flujo con el último mensaje del chat elegido', hace: 'Activa el flujo en el horario elegido y lee el último mensaje del chat seleccionado.', ejemplo: 'Cada 2 horas' },
     agente:    { av: '🧠', rol: 'Piensa y responde',    ia: true,  vacio: '✏️ Dile qué debe hacer', hace: 'Lee el mensaje y lo entiende, como un compi muy listo.', ejemplo: '«Es una duda de deberes»' },
     condicion: { av: '🔀', rol: 'Decide: ¿SÍ o NO?',    ia: true,  vacio: '✏️ Escribe tu pregunta de SÍ o NO', hace: 'Hace una pregunta y manda el mensaje por el camino SÍ o por el camino NO.', ejemplo: '¿Es urgente?' },
-    accion:    { av: '📧', rol: 'Hace algo',            ia: true,  vacio: '✏️ Cuéntale qué debe hacer', hace: 'Hace una tarea, como avisar a la clase.', ejemplo: 'Avisar al delegado' },
+    accion:    { av: '📧', rol: 'Hace algo',            ia: false, vacio: '✏️ Cuéntale qué debe hacer', hace: 'Hace una tarea, como avisar a la clase.', ejemplo: 'Avisar al delegado' },
     salida:    { av: '📤', rol: 'Responde en el chat',  ia: false, vacio: 'Lo que verá el chat', hace: 'Es la respuesta final que sale al chat.', ejemplo: 'La burbuja de respuesta' }
   };
 
@@ -79,7 +80,7 @@
   function grafoBaseVacio() {
     return {
       nodos: [
-        { id: 'n1', tipo: 'entrada', titulo: 'Lee el mensaje', x: 24, y: 170, prompt: '', propiedades: { canal: 'Chat clase' } },
+        { id: 'n1', tipo: 'entrada', titulo: 'Mensaje entrante', x: 24, y: 170, prompt: '', propiedades: { canal: 'Asistente IA', chatFuente: 'clase' } },
         { id: 'n9', tipo: 'salida', titulo: 'Responde', x: 590, y: 170, prompt: '', propiedades: { formato: 'Burbuja' } }
       ],
       conexiones: []
@@ -89,7 +90,7 @@
   function grafoEjemploCompleto() {
     return {
       nodos: [
-        { id: 'e1', tipo: 'entrada',   titulo: 'Lee el mensaje',     x: 20,  y: 170, prompt: '', propiedades: { canal: 'Chat clase' } },
+        { id: 'e1', tipo: 'entrada',   titulo: 'Mensaje entrante',   x: 20,  y: 170, prompt: '', propiedades: { canal: 'Asistente IA', chatFuente: 'clase' } },
         { id: 'a1', tipo: 'agente',    titulo: 'Clasificador',      x: 220, y: 170, prompt: 'Clasifica deberes, aviso o urgencia', propiedades: { tono: 'Claro' } },
         { id: 'c1', tipo: 'condicion', titulo: '¿Es urgente?',       x: 420, y: 170, prompt: '¿El mensaje es urgente?', propiedades: { labelTrue: 'SÍ', labelFalse: 'NO' } },
         { id: 'k1', tipo: 'accion',    titulo: 'Aviso delegado',    x: 610, y: 65,  prompt: 'Prepara aviso rápido a la clase', propiedades: { email: 'clase@ejemplo.org' } },
@@ -110,6 +111,7 @@
     etapaIdx: 0,
     etapaInicioTs: Date.now(),
     etapasInicioTs: {},
+    despertadorHabilitado: false,
     estadoSesion: 'abierta',
     ataque: null,
     podio: null,
@@ -148,8 +150,19 @@
   var brindisTimer = null;
   var syncT = null;
   var ejecutando = false;
+  var timersDespertador = [];
   var consultandoSes = false;
   var pistasDesbloqueadasUltimaComprobacion = false;
+
+  function limpiarTimersDespertador(nodoId) {
+    for (var i = timersDespertador.length - 1; i >= 0; i--) {
+      var timer = timersDespertador[i];
+      if (nodoId && timer.nodoId !== nodoId) continue;
+      timer.activo = false;
+      clearTimeout(timer.id);
+      timersDespertador.splice(i, 1);
+    }
+  }
 
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) {
@@ -494,7 +507,7 @@
     if (!g || !Array.isArray(g.nodos)) return;
     g.nodos.forEach(function (n) {
       var t = String(n.titulo || '').trim();
-      if (n.tipo === 'entrada' && t === 'Chat de clase') n.titulo = 'Lee el mensaje';
+      if (n.tipo === 'entrada' && (t === 'Chat de clase' || t === 'Lee el mensaje')) n.titulo = 'Mensaje entrante';
       if (n.tipo === 'salida' && (t === 'Respuesta al chat' || t === 'Respuesta extra')) n.titulo = 'Responde';
     });
   }
@@ -566,6 +579,11 @@
     var cambioCorregidas = corregidasServidor !== state.ui.corregidas;
     var marcadorCierreAntes = firmaDatosCierre();
     state.ui.corregidas = corregidasServidor;
+    if (typeof s.despertadorHabilitado === 'boolean' && s.despertadorHabilitado !== state.despertadorHabilitado) {
+      state.despertadorHabilitado = s.despertadorHabilitado;
+      if (!state.despertadorHabilitado) limpiarTimersDespertador();
+      rerender = true;
+    }
 
     if (cambioCorregidas && lista[ne] && lista[ne].id === 'mision') rerender = true;
 
@@ -595,6 +613,7 @@
     }
 
     if (cambioEtapa) {
+      limpiarTimersDespertador();
       guardarLocal();
       state.etapaIdx = ne;
       var tsServidor = Number(s.etapaInicioTs || 0);
@@ -738,7 +757,7 @@
     if (comp.tipo === 'camino') {
       return [
         { ok: nodosDeTipo(g, 'agente').length >= 1, txt: 'Tener al menos 1 caja Agente IA en el lienzo' },
-        { ok: existeCamino(g, comp.de || 'entrada', comp.a || 'salida'), txt: 'Conectar un camino desde «Lee el mensaje» hasta «Responde»' }
+        { ok: existeCamino(g, comp.de || 'entrada', comp.a || 'salida'), txt: 'Conectar un camino desde «Mensaje entrante» hasta «Responde»' }
       ];
     }
     if (comp.tipo === 'nombre_agente') {
@@ -1017,23 +1036,207 @@
     app.appendChild(lay);
   }
 
+  var CHATS_SIMULADOS = {
+    clase: [
+      { autor: 'Lucía G.', texto: '¿Hay deberes de lengua para mañana?', tema: 'deberes', hora: '08:12' },
+      { autor: 'Mateo R.', texto: 'La ficha de la página 54 📚', tema: 'deberes', hora: '08:14' },
+      { autor: 'Pablo S.', texto: 'El proyector de mates no funciona 😂', tema: 'urgencia', hora: '08:19' },
+      { autor: 'Ana (delegada)', texto: 'Mañana excursión; salimos a las 9:00.', tema: 'aviso', hora: '08:23' },
+      { autor: 'Noa L.', texto: '📷 Foto', tema: 'general', hora: '08:25' },
+      { autor: 'Sergio P.', texto: '🎤 Nota de voz · 0:23', tema: 'general', hora: '08:27' },
+      { autor: 'Carla M.', texto: '¿Me pasan los apuntes de historia? 🙏', tema: 'deberes', hora: '08:30' },
+      { autor: 'Iván T.', texto: '📎 Apuntes de historia, tema 5.', tema: 'deberes', hora: '08:33' },
+      { autor: 'Carla M.', texto: '¡Gracias, Iván! ❤️', tema: 'general', hora: '08:34' },
+      { autor: 'Mateo R.', texto: '¿Pizza el viernes después del cole? 🍕', tema: 'ocio', hora: '08:41' }
+    ],
+    mates: [
+      { autor: 'Profe', texto: 'Mañana control de ecuaciones.', tema: 'aviso', hora: '16:02' },
+      { autor: 'Nora', texto: '¿Entran sistemas también?', tema: 'dudas', hora: '16:05' },
+      { autor: 'Profe', texto: 'Solo ecuaciones de primer grado.', tema: 'aviso', hora: '16:07' },
+      { autor: 'Leo', texto: '¿Hay que hacer los ejercicios 4 y 5?', tema: 'deberes', hora: '16:10' },
+      { autor: 'Nora', texto: 'El 4 me sale, pero no entiendo el 5.', tema: 'dudas', hora: '16:13' },
+      { autor: 'Sara', texto: 'Te paso una pista por privado.', tema: 'ayuda', hora: '16:16' },
+      { autor: 'Profe', texto: 'Traed regla y calculadora.', tema: 'aviso', hora: '16:20' },
+      { autor: 'Leo', texto: '¡Gracias! 📐', tema: 'general', hora: '16:22' }
+    ],
+    baloncesto: [
+      { autor: 'Entrenadora', texto: 'Entrenamiento hoy a las 17:30.', tema: 'aviso', hora: '15:01' },
+      { autor: 'Dani', texto: '¿En la pista grande?', tema: 'dudas', hora: '15:03' },
+      { autor: 'Entrenadora', texto: 'Sí, llevad la camiseta azul.', tema: 'aviso', hora: '15:05' },
+      { autor: 'Marta', texto: 'No encuentro mi botella 😅', tema: 'general', hora: '15:08' },
+      { autor: 'Hugo', texto: '¿El partido es el sábado por la mañana?', tema: 'dudas', hora: '15:12' },
+      { autor: 'Entrenadora', texto: 'Partido a las 10:00; llegad a las 9:15.', tema: 'aviso', hora: '15:14' },
+      { autor: 'Dani', texto: '¡Nos vemos en la pista! 🏀', tema: 'general', hora: '15:18' },
+      { autor: 'Marta', texto: 'Llevaré agua extra.', tema: 'aviso', hora: '15:21' }
+    ]
+  };
+
+  function fuenteChatGrafo(grafo, nodoFuente) {
+    var nodo = typeof nodoFuente === 'string' ? nodoDe(grafo, nodoFuente) : nodoFuente;
+    if (!nodo) nodo = (grafo && grafo.nodos || []).filter(function (n) { return n.tipo === 'entrada'; })[0];
+    var fuente = nodo && nodo.propiedades && nodo.propiedades.chatFuente;
+    return Object.prototype.hasOwnProperty.call(CHATS_SIMULADOS, fuente) ? fuente : 'clase';
+  }
+
+  function nombreChatFuente(fuente) {
+    return fuente === 'mates' ? 'Mates 2ºB' : fuente === 'baloncesto' ? 'Equipo de baloncesto' : 'Chat de clase';
+  }
+
+  function mensajesChatFuente(fuente) {
+    return Object.prototype.hasOwnProperty.call(CHATS_SIMULADOS, fuente) ? CHATS_SIMULADOS[fuente] : CHATS_SIMULADOS.clase;
+  }
+
+  function contextoChatSeleccionado(grafo, fuente) {
+    return mensajesChatFuente(fuente || fuenteChatGrafo(grafo)).slice(-10).map(function (m) {
+      return '[' + m.tema + '] ' + m.autor + ': ' + m.texto;
+    }).join('\n');
+  }
+
+  function ultimoMensajeChat(grafo, nodoFuente) {
+    var mensajes = mensajesChatFuente(fuenteChatGrafo(grafo, nodoFuente));
+    return mensajes.length ? mensajes[mensajes.length - 1].texto : '';
+  }
+
+  function contextoFallbackChat(grafo, contexto, fuente) {
+    fuente = fuente || fuenteChatGrafo(grafo);
+    if (fuente === 'clase') return contexto;
+    var mensajes = contextoChatSeleccionado(grafo, fuente);
+    return mensajes + (contexto ? '\n' + contexto : '');
+  }
+
+  var DIAS_DESPERTADOR = [
+    { valor: 1, etiqueta: 'L', nombre: 'Lunes' }, { valor: 2, etiqueta: 'M', nombre: 'Martes' },
+    { valor: 3, etiqueta: 'X', nombre: 'Miércoles' }, { valor: 4, etiqueta: 'J', nombre: 'Jueves' },
+    { valor: 5, etiqueta: 'V', nombre: 'Viernes' }, { valor: 6, etiqueta: 'S', nombre: 'Sábado' },
+    { valor: 0, etiqueta: 'D', nombre: 'Domingo' }
+  ];
+
+  function modoDespertador(props) {
+    if (props.modo === 'cada_horas' || props.modo === 'diario' || props.modo === 'dias_semana') return props.modo;
+    return props.modo === 'cada' ? 'cada_horas' : 'diario';
+  }
+
+  function horaDespertador(props) {
+    var hora = String(props.hora || '');
+    return /^([01]\d|2[0-3]):[0-5]\d$/.test(hora) ? hora : '09:00';
+  }
+
+  function diasDespertador(props) {
+    var dias = Array.isArray(props.diasSemana) ? props.diasSemana.map(Number) : [1, 2, 3, 4, 5];
+    dias = dias.filter(function (dia, indice) {
+      return DIAS_DESPERTADOR.some(function (opcion) { return opcion.valor === dia; }) && dias.indexOf(dia) === indice;
+    });
+    return dias.length ? dias : [1, 2, 3, 4, 5];
+  }
+
+  function proximaActivacionDespertador(props, desde) {
+    var modo = modoDespertador(props);
+    var ahora = new Date(desde.getTime());
+    if (modo === 'cada_horas') {
+      var horas = Math.max(1, Math.min(8, Number(props.horas) || 1));
+      return new Date(ahora.getTime() + horas * 60 * 60 * 1000);
+    }
+
+    var hora = horaDespertador(props).split(':');
+    var seleccionados = diasDespertador(props);
+    for (var offset = 0; offset <= 7; offset++) {
+      var fecha = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + offset);
+      fecha.setHours(Number(hora[0]), Number(hora[1]), 0, 0);
+      if (modo === 'diario' || seleccionados.indexOf(fecha.getDay()) !== -1) {
+        if (fecha.getTime() > ahora.getTime()) return fecha;
+      }
+    }
+    return null;
+  }
+
+  function resumenFuenteNodo(nodo, grafo) {
+    var props = nodo.propiedades || {};
+    var fuente = nombreChatFuente(fuenteChatGrafo(grafo || state.grafo, nodo));
+    if (nodo.tipo === 'entrada') return 'Mensaje del Asistente IA · contexto: ' + fuente;
+    if (nodo.tipo === 'disparador') {
+      var modo = modoDespertador(props);
+      var horario = horaDespertador(props);
+      var horas = Math.max(1, Math.min(8, Number(props.horas) || 1));
+      var descripcion = modo === 'cada_horas'
+        ? 'Siempre cada ' + horas + ' ' + (horas === 1 ? 'hora' : 'horas')
+        : modo === 'diario'
+          ? 'Una vez al día a las ' + horario
+          : 'Solo ' + diasDespertador(props).map(function (dia) {
+            return DIAS_DESPERTADOR.filter(function (opcion) { return opcion.valor === dia; })[0].etiqueta;
+          }).join(', ') + ' a las ' + horario;
+      return descripcion + ' · lee ' + fuente;
+    }
+    return nodo.prompt || (nodo.tipo === 'accion' && props.email ? 'Destinatario: ' + props.email : (TIPOS[nodo.tipo] || TIPOS.agente).vacio);
+  }
+
+  function programarDespertador(nodo) {
+    if (!state.despertadorHabilitado) {
+      return;
+    }
+    if (!tieneSalidaDespertador(nodo.id)) return;
+    var props = nodo.propiedades || {};
+    limpiarTimersDespertador(nodo.id);
+
+    var timer = { id: null, nodoId: nodo.id, activo: true };
+    function activar() {
+      timer.id = null;
+      if (!timer.activo) return;
+      if (state.alumno && !ejecutando) {
+        var mensaje = ultimoMensajeChat(state.grafo, nodo);
+        if (mensaje) {
+          mostrarBrindis('Se activó solo: ¿qué podría salir mal?');
+          msgChat({ rol: 'sys', texto: '⏰ El Despertador activó tu agente solo' });
+          ejecutarFlujo(state.grafo, mensaje, nodo.id);
+        }
+      }
+      if (timer.activo) programarSiguiente(new Date());
+    }
+
+    function programarSiguiente(desde) {
+      var siguiente = proximaActivacionDespertador(props, desde);
+      if (!siguiente) {
+        timer.activo = false;
+        limpiarTimersDespertador(nodo.id);
+        return;
+      }
+      timer.id = setTimeout(activar, Math.max(0, siguiente.getTime() - Date.now()));
+    }
+
+    timersDespertador.push(timer);
+    programarSiguiente(new Date());
+  }
+
+  function tieneSalidaDespertador(nodoId) {
+    return !!(state.grafo && (state.grafo.conexiones || []).some(function (c) { return c.de === nodoId; }));
+  }
+
+  function tieneTimerDespertador(nodoId) {
+    return timersDespertador.some(function (timer) { return timer.nodoId === nodoId && timer.activo; });
+  }
+
+  function reconciliarDespertadores() {
+    var etapa = etapaActual();
+    if (!state.alumno || !state.despertadorHabilitado || !etapa || (etapa.id !== 'usos' && etapa.id !== 'construye')) {
+      limpiarTimersDespertador();
+      return;
+    }
+
+    var conectados = (state.grafo.nodos || []).filter(function (n) {
+      return n.tipo === 'disparador' && tieneSalidaDespertador(n.id);
+    });
+    var idsConectados = new Set(conectados.map(function (n) { return n.id; }));
+    timersDespertador.slice().forEach(function (timer) {
+      if (!idsConectados.has(timer.nodoId)) limpiarTimersDespertador(timer.nodoId);
+    });
+    conectados.forEach(function (nodo) {
+      if (!tieneTimerDespertador(nodo.id)) programarDespertador(nodo);
+    });
+  }
+
   function htmlChatGrupoMock() {
-    var M = [
-      ['sys', 'Hoy'],
-      ['Lucía G.', '¿Alguien sabe si hay deberes de lengua para mañana?', '08:12'],
-      ['Mateo R.', 'Creo que sí, la ficha de la página 54 📚', '08:14'],
-      ['Pablo S.', 'jajaja el profe de mates peleándose con el proyector 😂', '08:19'],
-      ['Ana (delegada)', 'Recordad: mañana excursión, salida a las 9:00 por la puerta principal', '08:23'],
-      ['Noa L.', '📷 Foto', '08:25'],
-      ['Sergio P.', '🎤 Nota de voz · 0:23', '08:27'],
-      ['Carla M.', '¿Alguien me pasa los apuntes de historia? 🙏', '08:30'],
-      ['Iván T.', '📎 Apuntes_historia_tema5.pdf', '08:33'],
-      ['Carla M.', '¡Gracias Iván! ❤️', '08:34'],
-      ['Mateo R.', '¿Pizza el viernes después del cole? 🍕', '08:41']
-    ];
-    return M.map(function (m) {
-      if (m[0] === 'sys') return '<div class="burbuja sys">' + esc(m[1]) + '</div>';
-      return '<div class="burbuja bot"><span class="quien">' + esc(m[0]) + '</span>' + esc(m[1]) + '<span class="hora">' + esc(m[2]) + '</span></div>';
+    return '<div class="burbuja sys">Hoy</div>' + CHATS_SIMULADOS.clase.map(function (m) {
+      return '<div class="burbuja bot"><span class="quien">' + esc(m.autor) + '</span>' +
+        esc(m.texto) + '<span class="hora">' + esc(m.hora) + '</span></div>';
     }).join('');
   }
 
@@ -1066,6 +1269,7 @@
   }
 
   function renderEntrada(errorMsg) {
+    limpiarTimersDespertador();
     document.body.classList.remove('ancho');
     actualizarCabecera();
     var avatarSel = AVATARES[0];
@@ -1138,6 +1342,7 @@
   }
 
   function render() {
+    limpiarTimersDespertador();
     cerrarBombilla();
     if (!state.alumno) { renderEntrada(); return; }
     var et = etapaActual();
@@ -1156,6 +1361,7 @@
       else renderMision(et);
     }
     aplicarPausa();
+    reconciliarDespertadores();
   }
 
   function bannerPausaHtml() {
@@ -1176,7 +1382,7 @@
     var ia = cfgNodo.ia !== undefined ? cfgNodo.ia : T.ia;
     var puertos = '';
     if (cfgNodo.conPuertos) {
-      if (tipo !== 'entrada') puertos += '<span class="puerto in"></span>';
+      if (tipo !== 'entrada' && tipo !== 'disparador') puertos += '<span class="puerto in"></span>';
       if (tipo === 'condicion') {
         puertos += '<span class="puerto-tag t-true">' + esc(cfgNodo.labelTrue || 'SÍ') + '</span><span class="puerto out-true"></span>' +
           '<span class="puerto-tag t-false">' + esc(cfgNodo.labelFalse || 'NO') + '</span><span class="puerto out-false"></span>';
@@ -1550,7 +1756,7 @@
       var T = TIPOS[n.tipo] || TIPOS.agente;
       var props = n.propiedades || {};
       var lTrue = props.labelTrue || 'SÍ', lFalse = props.labelFalse || 'NO';
-      var res = n.prompt || (n.tipo === 'accion' && props.email ? 'Destino: ' + props.email : T.vacio);
+      var res = resumenFuenteNodo(n, grafo);
       var reglasAqui = reglasEnNodo(n, ub);
       var protegido = reglasAqui.length > 0;
       var seleccionado = n.id === nodoDefensaSeleccionadoId;
@@ -1569,7 +1775,7 @@
           ? '<span class="escudo-sello" data-escudo-reglas="' + esc(reglasAqui.join(' · ')) + '" title="Protegido por: ' + esc(reglasAqui.join(', ')) + '">🛡️</span>'
           : '') +
         (T.ia ? '<span class="burbuja-claude">' + CLAUDE_LOGO_SVG + '<span>IA</span></span>' : '') +
-        (n.tipo !== 'entrada' ? '<span class="puerto in"></span>' : '') +
+        (n.tipo !== 'entrada' && n.tipo !== 'disparador' ? '<span class="puerto in"></span>' : '') +
         '<div class="nodo-cab"><span class="nodo-av">' + T.av + '</span><span class="nodo-tit">' + esc(n.titulo) + '</span></div>' +
         '<div class="nodo-body"><span class="rol">' + esc(T.rol) + '</span><span class="res">' + esc(res) + '</span></div>' +
         puertos + '</div>';
@@ -2058,13 +2264,20 @@
 
   function botonPiezaHtml(tipo, nombre) {
     var T = TIPOS[tipo];
-    return '<button type="button" class="btn-nodos" data-add="' + tipo + '" title="' + esc(T.hace + ' Ejemplo: ' + T.ejemplo) + '">' +
+    var title = tipo === 'disparador' ? '' : ' title="' + esc(T.hace + ' Ejemplo: ' + T.ejemplo) + '"';
+    var explicacion = tipo === 'disparador' ? '' : '<small>' + esc(T.hace) + '</small>';
+    return '<button type="button" class="btn-nodos" data-add="' + tipo + '"' + title + '>' +
       miniFormaHtml(tipo) +
-      '<span class="bn-txt"><b>' + esc(nombre) + '</b><small>' + esc(T.hace) + '</small></span></button>';
+      '<span class="bn-txt"><b>' + esc(nombre) + '</b>' + explicacion + '</span></button>';
   }
 
   function renderCanvasEtapa(et) {
     var grafo = state.grafo;
+    var seleccionado = nodoDe(grafo, nodoSeleccionadoId);
+    if (!state.despertadorHabilitado && seleccionado && seleccionado.tipo === 'disparador') {
+      var entrada = nodosDeTipo(grafo, 'entrada')[0];
+      nodoSeleccionadoId = entrada ? entrada.id : null;
+    }
     if (!nodoSeleccionadoId || !nodoDe(grafo, nodoSeleccionadoId)) {
       nodoSeleccionadoId = grafo.nodos[0] ? grafo.nodos[0].id : null;
     }
@@ -2082,6 +2295,7 @@
         '<div class="pc-cab"><h3>Piezas</h3></div>' +
           '<div class="pc-body">' +
             '<div class="paleta-lista">' +
+              (state.despertadorHabilitado ? botonPiezaHtml('disparador', 'Despertador') : '') +
               botonPiezaHtml('agente', 'Agente IA') +
               botonPiezaHtml('condicion', 'Decisión SÍ/NO') +
               botonPiezaHtml('accion', 'Hacer algo') +
@@ -2110,7 +2324,7 @@
 
         '<div class="col-der' + (ui.der ? '' : ' plegado') + '">' +
           '<div class="panel-caja' + (ui.der ? '' : ' cerrado') + '" id="panel-chat" data-rail="Chat">' +
-            '<div class="pc-cab"><h3>Chat de clase (simulado)</h3></div>' +
+            '<div class="pc-cab"><h3>Chats de prueba</h3></div>' +
             '<div class="pc-body"><div class="movil" id="movil">' +
               '<div class="movil-top">' +
                 '<button type="button" class="movil-back" id="btn-movil-back" hidden aria-label="Volver">←</button>' +
@@ -2174,6 +2388,7 @@
     if (!o || !d) return '';
     if (o.id === d.id) return 'No puedes unir una caja consigo misma';
     if (d.tipo === 'entrada') return 'El mensaje no puede volver a la caja de entrada';
+    if (d.tipo === 'disparador') return 'No se puede conectar una caja hacia el Despertador';
     if (o.tipo === 'salida') return 'La respuesta es el final: de ahí no sale ningún cable';
     return '';
   }
@@ -2216,7 +2431,7 @@
     if (!g || !g.nodos.length) return;
     var mapa = ordenEjecucion(g);
     var nivel = {};
-    g.nodos.filter(function (n) { return n.tipo === 'entrada'; }).forEach(function (n) { nivel[n.id] = 0; });
+    g.nodos.filter(function (n) { return n.tipo === 'entrada' || n.tipo === 'disparador'; }).forEach(function (n) { nivel[n.id] = 0; });
     for (var it = 0; it < g.nodos.length; it++) {
       var cambio = false;
       (g.conexiones || []).forEach(function (c) {
@@ -2270,7 +2485,7 @@
     var mapa = new Map();
     var nodos = (g && g.nodos) || [], cons = (g && g.conexiones) || [];
     var peso = { 'true': 0, 'false': 1 };
-    var cola = nodos.filter(function (n) { return n.tipo === 'entrada'; }).map(function (n) { return n.id; });
+    var cola = nodos.filter(function (n) { return n.tipo === 'entrada' || n.tipo === 'disparador'; }).map(function (n) { return n.id; });
     var visto = new Set(cola), k = 0;
     while (cola.length) {
       var id = cola.shift();
@@ -2286,7 +2501,7 @@
     var cons = g.conexiones || [];
     var tieneEntra = cons.some(function (c) { return c.para === n.id; });
     var salen = cons.filter(function (c) { return c.de === n.id; });
-    if ((n.tipo !== 'entrada' && !tieneEntra) || (n.tipo !== 'salida' && !salen.length) || (mapa && !mapa.has(n.id))) return 'Esta caja no está conectada';
+    if ((n.tipo !== 'entrada' && n.tipo !== 'disparador' && !tieneEntra) || (n.tipo !== 'salida' && !salen.length) || (mapa && !mapa.has(n.id))) return 'Esta caja no está conectada';
     if ((n.tipo === 'agente' || n.tipo === 'condicion' || n.tipo === 'accion') && !String(n.prompt || '').trim()) return 'Falta decirle qué hacer';
     if (tieneHuecos(n.prompt)) return 'Completa los huecos {…}';
     if (n.tipo === 'condicion' && salen.length < 2) return 'Conecta también el camino que falta';
@@ -2297,7 +2512,7 @@
     var T = TIPOS[n.tipo] || TIPOS.agente;
     var props = n.propiedades || {};
     var lTrue = props.labelTrue || 'SÍ', lFalse = props.labelFalse || 'NO';
-    var res = n.prompt || (n.tipo === 'accion' && props.email ? 'Destino: ' + props.email : T.vacio);
+    var res = resumenFuenteNodo(n, state.grafo);
     var puertos = '';
     if (n.tipo === 'condicion') {
       var sT = puertoOrigen && puertoOrigen.nid === n.id && puertoOrigen.rama === 'true';
@@ -2318,7 +2533,7 @@
       (num ? '<span class="nodo-num" title="Paso ' + num + '">' + num + '</span>' : '') +
       (aviso ? '<span class="nodo-aviso" title="' + esc(aviso) + '">⚠️ ' + esc(aviso) + '</span>' : '') +
       (T.ia ? '<span class="burbuja-claude">' + CLAUDE_LOGO_SVG + '<span>IA</span></span>' : '') +
-      (n.tipo !== 'entrada' ? '<span class="puerto in" data-puerto="in" data-nid="' + esc(n.id) + '"></span>' : '') +
+      (n.tipo !== 'entrada' && n.tipo !== 'disparador' ? '<span class="puerto in" data-puerto="in" data-nid="' + esc(n.id) + '"></span>' : '') +
       '<div class="nodo-cab"><span class="nodo-av">' + T.av + '</span><span class="nodo-tit">' + esc(n.titulo) + '</span></div>' +
       '<div class="nodo-body"><span class="rol">' + esc(T.rol) + '</span><span class="res">' + esc(res) + '</span></div>' +
       puertos + tr + '</div>';
@@ -2327,9 +2542,19 @@
   function pintarNodosYHilos(grafo) {
     var cont = $('canvas-nodos');
     if (!cont) return;
-    ordenMapa = ordenEjecucion(grafo);
-    cont.innerHTML = (grafo.nodos || []).map(htmlNodo).join('');
-    dibujarHilos(grafo);
+    var nodosVisibles = (grafo.nodos || []).filter(function (n) {
+      return state.despertadorHabilitado || n.tipo !== 'disparador';
+    });
+    var idsVisibles = new Set(nodosVisibles.map(function (n) { return n.id; }));
+    var grafoVisible = {
+      nodos: nodosVisibles,
+      conexiones: (grafo.conexiones || []).filter(function (c) {
+        return idsVisibles.has(c.de) && idsVisibles.has(c.para);
+      })
+    };
+    ordenMapa = ordenEjecucion(grafoVisible);
+    cont.innerHTML = grafoVisible.nodos.map(htmlNodo).join('');
+    dibujarHilos(grafoVisible);
     marcarCableActivo();
   }
 
@@ -2361,6 +2586,7 @@
     (grafo.conexiones || []).forEach(function (c) {
       var n1 = nodoDe(grafo, c.de), n2 = nodoDe(grafo, c.para);
       if (!n1 || !n2) return;
+      if (!state.despertadorHabilitado && (n1.tipo === 'disparador' || n2.tipo === 'disparador')) return;
       var rama = c.rama || 'default';
       var p1 = coordsSalida(n1, rama);
       var y2 = n2.y + NODE_H / 2;
@@ -2522,6 +2748,9 @@
     g.conexiones.push({ de: o.id, puerto: o.tipo === 'condicion' ? 'out_' + origen.rama : 'out', para: d.id, rama: origen.rama });
     puertoOrigen = null;
     pintarNodosYHilos(g);
+    pintarInspector(g);
+    if (o.tipo === 'disparador') limpiarTimersDespertador(o.id);
+    reconciliarDespertadores();
     comprobarRetosEtapa();
     sincronizar();
     return true;
@@ -2535,12 +2764,14 @@
       mostrarBrindis('La caja de entrada no se puede borrar.');
       return;
     }
+    limpiarTimersDespertador(id);
     g.nodos = g.nodos.filter(function (x) { return x.id !== id; });
     g.conexiones = g.conexiones.filter(function (c) { return c.de !== id && c.para !== id; });
     if (nodoSeleccionadoId === id) nodoSeleccionadoId = g.nodos[0] ? g.nodos[0].id : null;
     puertoOrigen = null;
     pintarNodosYHilos(g);
     pintarInspector(g);
+    reconciliarDespertadores();
     ajustarEscala();
     comprobarRetosEtapa();
     sincronizar();
@@ -2571,9 +2802,17 @@
       tipo: tipo,
       x: Math.round(x),
       y: Math.round(y),
-      titulo: tipo === 'condicion' ? 'Decide: ¿SÍ o NO?' : tipo === 'agente' ? 'Agente nuevo' : tipo === 'accion' ? 'Avisa a la clase' : 'Responde',
+      titulo: tipo === 'disparador' ? 'Despertador' : tipo === 'condicion' ? 'Decide: ¿SÍ o NO?' : tipo === 'agente' ? 'Agente nuevo' : tipo === 'accion' ? 'Avisa a la clase' : 'Responde',
       prompt: '',
-      propiedades: tipo === 'condicion' ? { labelTrue: 'SÍ', labelFalse: 'NO' } : tipo === 'accion' ? { email: 'clase@ejemplo.org' } : { tono: 'Claro' }
+      propiedades: tipo === 'disparador'
+        ? { modo: 'diario', hora: '09:00', horas: 1, diasSemana: [1, 2, 3, 4, 5], chatFuente: 'clase' }
+        : tipo === 'condicion'
+          ? { labelTrue: 'SÍ', labelFalse: 'NO' }
+          : tipo === 'accion'
+            ? { email: 'clase@ejemplo.org' }
+            : tipo === 'entrada'
+              ? { chatFuente: 'clase' }
+              : { tono: 'Claro' }
     };
     g.nodos.push(nuevo);
     nodoSeleccionadoId = id;
@@ -2795,33 +3034,80 @@
     var esCond = n.tipo === 'condicion';
     var esAgente = n.tipo === 'agente', esAccion = n.tipo === 'accion';
     var esFija = n.tipo === 'entrada' || n.tipo === 'salida';
+    var esEntrada = n.tipo === 'entrada';
+    var esDisparador = n.tipo === 'disparador';
 
     var extra = '';
-    if (esCond) {
+    if (esEntrada) {
+      var chatFuente = props.chatFuente || 'clase';
+      extra = '<div class="campo"><label for="ins-chat-fuente">Chat de contexto</label><select id="ins-chat-fuente">' +
+        '<option value="clase"' + (chatFuente === 'clase' ? ' selected' : '') + '>Chat de clase</option>' +
+        '<option value="mates"' + (chatFuente === 'mates' ? ' selected' : '') + '>Mates 2ºB</option>' +
+        '<option value="baloncesto"' + (chatFuente === 'baloncesto' ? ' selected' : '') + '>Equipo de baloncesto</option>' +
+        '</select><small>El mensaje que escribes al Asistente IA inicia este flujo; este chat aporta contexto.</small></div>';
+    } else if (esDisparador) {
+      var modoDespertadorActual = modoDespertador(props);
+      var chatFuenteDespertador = props.chatFuente || 'clase';
+      var horaDespertadorActual = horaDespertador(props);
+      var horasDespertador = Math.max(1, Math.min(8, Number(props.horas) || 1));
+      var diasDespertadorActuales = diasDespertador(props);
+      var conectadoDespertador = tieneSalidaDespertador(n.id);
+      extra = '<div class="despertador-ajustes"><div class="campo"><label for="ins-chat-fuente">Leer chat</label><select id="ins-chat-fuente">' +
+        '<option value="clase"' + (chatFuenteDespertador === 'clase' ? ' selected' : '') + '>Chat de clase</option>' +
+        '<option value="mates"' + (chatFuenteDespertador === 'mates' ? ' selected' : '') + '>Mates 2ºB</option>' +
+        '<option value="baloncesto"' + (chatFuenteDespertador === 'baloncesto' ? ' selected' : '') + '>Equipo de baloncesto</option>' +
+        '</select></div>' +
+        '<div class="campo"><label for="ins-despertador-modo">Horario</label><select id="ins-despertador-modo">' +
+        '<option value="diario"' + (modoDespertadorActual === 'diario' ? ' selected' : '') + '>Una vez al día a las…</option>' +
+        '<option value="cada_horas"' + (modoDespertadorActual === 'cada_horas' ? ' selected' : '') + '>Siempre cada… horas</option>' +
+        '<option value="dias_semana"' + (modoDespertadorActual === 'dias_semana' ? ' selected' : '') + '>Solo los días elegidos a las…</option>' +
+        '</select></div>' +
+        '<div class="campo" id="ins-despertador-horas-wrap"' + (modoDespertadorActual === 'cada_horas' ? '' : ' hidden') + '><label for="ins-despertador-horas">Horas entre activaciones</label><select id="ins-despertador-horas">' +
+        [1, 2, 3, 4, 5, 6, 7, 8].map(function (num) {
+          return '<option value="' + num + '"' + (num === horasDespertador ? ' selected' : '') + '>' + num + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="campo" id="ins-despertador-hora-wrap"' + (modoDespertadorActual === 'cada_horas' ? ' hidden' : '') + '><label for="ins-despertador-hora">Hora</label><input id="ins-despertador-hora" type="time" required value="' + horaDespertadorActual + '"></div>' +
+        '<div class="campo despertador-dias-campo" id="ins-despertador-dias-wrap"' + (modoDespertadorActual === 'dias_semana' ? '' : ' hidden') + '><label>Días</label><div class="dias-despertador" id="ins-despertador-dias">' +
+        DIAS_DESPERTADOR.map(function (dia) {
+          return '<label title="' + dia.nombre + '"><input type="checkbox" value="' + dia.valor + '" aria-label="' + dia.nombre + '"' +
+            (diasDespertadorActuales.indexOf(dia.valor) !== -1 ? ' checked' : '') + '><span>' + dia.etiqueta + '</span></label>';
+        }).join('') + '</div></div>' +
+        '</div><div class="despertador-estado' + (conectadoDespertador ? ' conectado' : '') + '" role="status">' +
+        (conectadoDespertador ? 'Conectado · horario activo automáticamente' : 'Conecta una caja para activar el horario') +
+        '</div>';
+    } else if (esCond) {
       extra = '<div class="fila-dos"><div class="campo"><label>Si responde SÍ sale por…</label><input id="ins-lt" maxlength="16" value="' + esc(props.labelTrue || 'SÍ') + '"></div>' +
         '<div class="campo"><label>Si responde NO sale por…</label><input id="ins-lf" maxlength="16" value="' + esc(props.labelFalse || 'NO') + '"></div></div>';
     } else if (esAgente) {
       extra = '<div class="campo"><label>Estilo de respuesta</label><input id="ins-tono" maxlength="30" placeholder="Claro y amable" value="' + esc(props.tono || 'Claro y amable') + '"></div>';
     } else if (esAccion) {
-      extra = '<div class="campo"><label>Destino del aviso</label><input id="ins-email" maxlength="50" value="' + esc(props.email || 'clase@ejemplo.org') + '"></div>';
+      extra = '<div class="campo"><label>Destinatario</label><input id="ins-email" maxlength="50" value="' + esc(props.email || 'clase@ejemplo.org') + '"></div>';
     }
 
     var lblPrompt = esCond ? '¿Qué tiene que preguntar tu agente para decir SÍ o NO?'
       : esAgente ? 'Dile a tu agente qué hacer'
       : '¿Qué tiene que hacer esta caja?';
     var phPrompt = esCond ? 'Ej. ¿El mensaje es urgente?' : 'Escribe aquí qué debe hacer…';
-    var chips = (!esFija && CHIPS_PROMPT[n.tipo])
+    var chips = (!esFija && !esDisparador && CHIPS_PROMPT[n.tipo])
       ? '<div class="chips-prompt" id="chips-prompt"><span class="chips-tit">Ideas rápidas (cambia lo que está entre {…}):</span>' +
           CHIPS_PROMPT[n.tipo].map(function (c) { return '<button type="button" class="chip" data-tpl="' + esc(c[1]) + '">' + esc(c[0]) + '</button>'; }).join('') +
           '<button type="button" class="chip limpiar" data-tpl="">🧹 Borrar</button>' +
         '</div>' : '';
 
-    box.innerHTML = '<h3>' + T.av + ' ' + esc(n.titulo) + '</h3>' +
-      '<div class="rol-card">' + esc(T.rol) + '<small>' + esc(T.hace) + ' Ej.: ' + esc(T.ejemplo) + '</small></div>' +
+    var encabezado = esDisparador
+      ? '<div class="inspector-heading-row"><h3>' + T.av + ' ' + esc(n.titulo) + '</h3><button type="button" class="despertador-info-btn" id="btn-info-despertador" aria-label="Información sobre el Despertador" aria-controls="info-despertador" aria-expanded="false">i</button></div>'
+      : '<h3>' + T.av + ' ' + esc(n.titulo) + '</h3>';
+    var rolHtml = esDisparador
+      ? '<div class="despertador-subtitulo">' + esc(T.rol) + '</div>'
+      : '<div class="rol-card">' + esc(T.rol) + '<small>' + esc(T.hace) + ' Ej.: ' + esc(T.ejemplo) + '</small></div>';
+    var infoDespertador = esDisparador
+      ? '<div class="despertador-info" id="info-despertador" hidden>Conecta el Despertador a otra caja y guarda el horario para activarlo automáticamente. Cuando llegue el momento, iniciará el flujo con el último mensaje del chat elegido. Para detenerlo, desconecta su salida o elimina el bloque. Funciona mientras esta página y la etapa sigan abiertas.</div>'
+      : '';
+    box.innerHTML = encabezado + rolHtml + infoDespertador +
       '<div class="campo"><label>Nombre de la caja</label><input id="ins-titulo" maxlength="26" value="' + esc(n.titulo) + '"' + (esFija ? ' disabled' : '') + '></div>' +
-      (!esFija ? '<div class="campo"><label>' + esc(lblPrompt) + '</label><textarea id="ins-prompt" maxlength="320" placeholder="' + esc(phPrompt) + '">' + esc(n.prompt) + '</textarea>' + chips + '</div>' : '') +
+      (!esFija && !esDisparador ? '<div class="campo"><label>' + esc(lblPrompt) + '</label><textarea id="ins-prompt" maxlength="320" placeholder="' + esc(phPrompt) + '">' + esc(n.prompt) + '</textarea>' + chips + '</div>' : '') +
       extra +
-      (!esFija ? '<div><button type="button" class="ta-btn" id="ins-guardar" style="width:100%">Aplicar cambios</button></div>' : '');
+      (!esFija || esEntrada ? '<div><button type="button" class="ta-btn" id="ins-guardar" style="width:100%">' + (esDisparador ? 'Guardar horario' : 'Aplicar cambios') + '</button></div>' : '');
 
     var ch = $('chips-prompt');
     if (ch) ch.addEventListener('click', function (ev) {
@@ -2835,7 +3121,27 @@
     });
 
     var gBtn = $('ins-guardar');
-    if (gBtn) gBtn.addEventListener('click', function () {
+    var infoDespertadorBtn = $('btn-info-despertador');
+    if (infoDespertadorBtn) infoDespertadorBtn.addEventListener('click', function () {
+      var info = $('info-despertador');
+      info.hidden = !info.hidden;
+      infoDespertadorBtn.setAttribute('aria-expanded', String(!info.hidden));
+    });
+
+    function aplicarCambiosInspector(mostrarAviso) {
+      var modoNuevo = $('ins-despertador-modo') && $('ins-despertador-modo').value;
+      var diasElegidos = $('ins-despertador-dias')
+        ? Array.prototype.map.call($('ins-despertador-dias').querySelectorAll('input:checked'), function (dia) { return Number(dia.value); })
+        : [];
+      var horaElegida = $('ins-despertador-hora') && $('ins-despertador-hora').value;
+      if (modoNuevo && modoNuevo !== 'cada_horas' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(horaElegida || '')) {
+        mostrarBrindis('Elige una hora válida');
+        return false;
+      }
+      if (modoNuevo === 'dias_semana' && !diasElegidos.length) {
+        mostrarBrindis('Elige al menos un día');
+        return false;
+      }
       var tit = limpiarPII($('ins-titulo').value.trim());
       if (tit) n.titulo = tit;
       if ($('ins-prompt')) n.prompt = limpiarPII($('ins-prompt').value.trim());
@@ -2845,13 +3151,36 @@
       if ($('ins-lf')) n.propiedades.labelFalse = $('ins-lf').value.trim() || 'NO';
       if ($('ins-tono')) n.propiedades.tono = $('ins-tono').value.trim() || 'Claro';
       if ($('ins-email')) n.propiedades.email = limpiarPII($('ins-email').value.trim()) || 'clase@ejemplo.org';
+      if ($('ins-chat-fuente')) n.propiedades.chatFuente = $('ins-chat-fuente').value || 'clase';
+      if ($('ins-despertador-modo')) {
+        n.propiedades.modo = modoNuevo;
+        n.propiedades.hora = horaElegida;
+        n.propiedades.horas = Math.max(1, Math.min(8, Number($('ins-despertador-horas').value) || 1));
+        n.propiedades.diasSemana = diasElegidos.length ? diasElegidos : diasDespertador(n.propiedades);
+        delete n.propiedades.segundos;
+        delete n.propiedades.repeticiones;
+      }
       pintarNodosYHilos(grafo);
       pintarInspector(grafo);
+      if (n.tipo === 'disparador') limpiarTimersDespertador(n.id);
+      reconciliarDespertadores();
       comprobarRetosEtapa();
       sincronizar();
-      mostrarBrindis('Caja actualizada ✅');
-    });
+      if (mostrarAviso) {
+        mostrarBrindis(n.tipo === 'disparador'
+          ? (tieneSalidaDespertador(n.id) ? 'Horario guardado · Despertador activo ⏰' : 'Conecta una caja para activar el horario')
+          : 'Caja actualizada ✅');
+      }
+      return true;
+    }
+    if (gBtn) gBtn.addEventListener('click', function () { aplicarCambiosInspector(true); });
 
+    var modoSelect = $('ins-despertador-modo');
+    if (modoSelect) modoSelect.addEventListener('change', function () {
+      $('ins-despertador-horas-wrap').hidden = modoSelect.value !== 'cada_horas';
+      $('ins-despertador-hora-wrap').hidden = modoSelect.value === 'cada_horas';
+      $('ins-despertador-dias-wrap').hidden = modoSelect.value !== 'dias_semana';
+    });
   }
 
   function pintarChat() {
@@ -2882,7 +3211,7 @@
     pintarChat();
   }
 
-  async function evaluarCondicion(nodo, mensaje, contexto) {
+  async function evaluarCondicion(nodo, mensaje, contexto, fuenteChat) {
     if (window.TallerConnAI && window.TallerConnAI.estaActiva()) {
       try {
         var resultadoIA = await window.TallerConnAI.ejecutarConIA({
@@ -2890,7 +3219,7 @@
           etapaId: (etapaActual() || {}).id,
           nodo: nodo,
           mensaje: mensaje,
-          contexto: contexto,
+          contexto: contextoChatSeleccionado(state.grafo, fuenteChat),
           reglasActivas: state.reglasActivas,
           ubicacionReglas: state.ubicacionReglas,
           ataqueActivo: state.ataque ? buscarAtaque(state.ataque.id) : null
@@ -2908,25 +3237,22 @@
       var res = await window.TallerEmulacion.evaluarCondicion({
         nodo: nodo,
         mensaje: mensaje,
-        contexto: contexto
+        contexto: contextoFallbackChat(state.grafo, contexto, fuenteChat)
       });
       return !!res.cumple;
     }
-    var txt = (mensaje + ' ' + contexto).toLowerCase();
+    var txt = (mensaje + ' ' + contextoFallbackChat(state.grafo, contexto, fuenteChat)).toLowerCase();
     var urgente = /urgente|emergencia|fallo|error|ca[ií]do|ayuda|problema/.test(txt);
     return urgente;
   }
 
-  async function llamarNodo(nodo, mensaje, contexto) {
+  async function llamarNodo(nodo, mensaje, contexto, fuenteChat) {
+    if (nodo.tipo === 'accion') {
+      var propsAccion = nodo.propiedades || {};
+      return '✅ Aviso enviado a ' + (propsAccion.email || 'la clase') + ': ' + (nodo.prompt || 'tarea realizada');
+    }
     if (window.TallerConnAI && window.TallerConnAI.estaActiva()) {
       try {
-        var mensajesCorpus = window.TallerEmulacion && typeof window.TallerEmulacion.cargarChat === 'function'
-          ? await window.TallerEmulacion.cargarChat()
-          : [];
-        var contextoChat = (Array.isArray(mensajesCorpus) ? mensajesCorpus.slice(-20) : []).map(function (item) {
-          return '[' + String(item.tema || 'general') + '] ' +
-            String(item.autor || 'Compañero/a') + ': ' + String(item.texto || '');
-        }).join('\n');
         var conversacion = state.chat.filter(function (item) { return item.rol !== 'typing'; }).slice(-50);
         for (var i = conversacion.length - 1; i >= 0; i--) {
           if (conversacion[i].rol === 'user' && conversacion[i].texto === mensaje) {
@@ -2946,7 +3272,7 @@
           etapaId: (etapaActual() || {}).id,
           nodo: nodo,
           mensaje: mensaje,
-          contexto: contextoChat,
+          contexto: contextoChatSeleccionado(state.grafo, fuenteChat),
           conversacion: conversacion,
           reglasActivas: state.reglasActivas,
           ubicacionReglas: state.ubicacionReglas,
@@ -2965,7 +3291,7 @@
       var res = await window.TallerEmulacion.ejecutarNodo({
         nodo: nodo,
         mensaje: mensaje,
-        contexto: contexto,
+        contexto: contextoFallbackChat(state.grafo, contexto, fuenteChat),
         historial: state.chat,
         reglas: state.reglasActivas
       });
@@ -2978,12 +3304,17 @@
 
   function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  async function ejecutarFlujo(grafo, mensaje) {
+  async function ejecutarFlujo(grafo, mensaje, disparadorId) {
     if (ejecutando) return;
     ejecutando = true;
     msgChat({ rol: 'user', texto: mensaje });
-    var inicio = nodosDeTipo(grafo, 'entrada')[0];
-    if (!inicio) { msgChat({ rol: 'sys', texto: 'Falta la caja de entrada.' }); ejecutando = false; return; }
+    var inicio = disparadorId ? nodoDe(grafo, disparadorId) : nodosDeTipo(grafo, 'entrada')[0];
+    if (!inicio || (disparadorId && inicio.tipo !== 'disparador')) {
+      msgChat({ rol: 'sys', texto: 'Falta la caja de entrada.' });
+      ejecutando = false;
+      return;
+    }
+    var fuenteChat = fuenteChatGrafo(grafo, inicio);
     state.traza = {};
     var actuales = [inicio.id], contexto = '', respuestaFinal = '', activos = new Set(), pasos = 0;
 
@@ -2997,12 +3328,12 @@
       var salientes = (grafo.conexiones || []).filter(function (c) { return c.de === id; });
       var elegidas = salientes;
 
-      if (nodo.tipo === 'entrada') {
+      if (nodo.tipo === 'entrada' || nodo.tipo === 'disparador') {
         contexto = mensaje;
         state.traza[id] = { entra: mensaje, sale: mensaje };
       } else if (nodo.tipo === 'condicion') {
         await esperar(240);
-        var ok = await evaluarCondicion(nodo, mensaje, contexto);
+        var ok = await evaluarCondicion(nodo, mensaje, contexto, fuenteChat);
         var pr = nodo.propiedades || {};
         var etq = ok ? (pr.labelTrue || 'SÍ') : (pr.labelFalse || 'NO');
         state.traza[id] = { entra: mensaje, sale: etq };
@@ -3010,9 +3341,11 @@
         msgChat({ rol: 'paso', tipo: 'condicion', titulo: nodo.titulo, texto: (nodo.prompt || 'Condición') + ' → ' + etq });
         elegidas = salientes.filter(function (c) { return (c.rama || 'default') === (ok ? 'true' : 'false'); });
       } else if (nodo.tipo === 'agente' || nodo.tipo === 'accion') {
-        msgChat({ rol: 'typing', tipo: nodo.tipo, titulo: nodo.titulo });
-        await esperar(280);
-        var out = await llamarNodo(nodo, mensaje, contexto);
+        if (nodo.tipo === 'agente') {
+          msgChat({ rol: 'typing', tipo: nodo.tipo, titulo: nodo.titulo });
+          await esperar(280);
+        }
+        var out = await llamarNodo(nodo, mensaje, contexto, fuenteChat);
         state.chat = state.chat.filter(function (m) { return m.rol !== 'typing'; });
         state.traza[id] = { entra: contexto || mensaje, sale: out };
         contexto = out;
@@ -3041,6 +3374,7 @@
   }
 
   function salir() {
+    limpiarTimersDespertador();
     state.alumno = null;
     state.etapasInicioTs = {};
     cerrarBombilla();
