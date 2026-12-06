@@ -64,7 +64,7 @@
           <button type="button" class="ta-btn sec mini" id="btn-usar-defecto">Usar por defecto</button>
           <div class="ia-config-fields">
             <label>Proveedor<input id="inp-ia-proveedor" type="text" value="gemini"></label>
-            <label>Modelo<input id="inp-ia-modelo" type="text" value="gemini-2.5-flash"></label>
+            <label>Modelo<input id="inp-ia-modelo" type="text" value="gemini-3.5-flash-lite"></label>
             <label>Endpoint<input id="inp-ia-endpoint" type="url" autocomplete="off" placeholder="Opcional para Gemini"></label>
             <label>API key<input id="inp-ia-apikey" type="password" autocomplete="new-password"></label>
           </div>
@@ -134,11 +134,12 @@
         </div>
 
         <div>
-          <h3 class="sec" style="margin-top:0;">🛠️ Pendiente para funcionar con agentes reales</h3>
-          <p class="ayuda-mini" style="margin-top:4px;">La aplicación usa emulación por defecto y permite activar opcionalmente una API de IA. Para completar las integraciones de producción queda pendiente:</p>
+          <h3 class="sec" style="margin-top:0;">🛠️ Orquestación y ampliaciones</h3>
+          <p class="ayuda-mini" style="margin-top:4px;">Los flujos del taller ya se orquestan dentro de la plataforma: el recorrido sigue entradas, agentes, decisiones SÍ/NO, acciones y respuestas sin necesidad de Make o n8n.</p>
           <ol class="cierre-sigue">
-            <li>Orquestar los flujos, webhooks y acciones externas reales conectando el lienzo con <b>Make</b> o <b>n8n</b>.</li>
-            <li>Integrar el resultado del modelo en la evaluación de los ataques A1–A5 para que sus respuestas influyan en la prueba de las reglas de seguridad (manteniendo la simulación como opción recomendada por control y coste).</li>
+            <li><b>Núcleo operativo:</b> El navegador ejecuta el grafo, la emulación local y las reglas de defensa; Google Apps Script sincroniza etapas y progreso.</li>
+            <li><b>Demostración opcional:</b> <b>Make</b> o <b>n8n</b> pueden utilizarse como ejemplo externo de automatización o conexión entre aplicaciones. Es una ampliación para mostrar, no un requisito del taller.</li>
+            <li><b>IA opcional:</b> Se puede activar una API compatible para generar respuestas. Si falla o supera el límite de cuota, el sistema vuelve automáticamente a la emulación local.</li>
           </ol>
         </div>
       </div>

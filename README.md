@@ -29,6 +29,12 @@ entrada, Despertador, agente, condición, acción y salida.
 - `connAI.js` permite, de forma opcional, conectar los nodos de agente y evaluar
   condiciones con Gemini u otro proveedor compatible configurando su endpoint.
   Si la API falla o alcanza su cuota, la aplicación recurre a la emulación.
+- `alumno.js` ya orquesta internamente el recorrido completo del flujo: inicia
+  la ejecución desde Entrada o Despertador, atraviesa agentes, condiciones y
+  acciones, sigue las ramas SÍ/NO y termina en la salida del chat simulado.
+- `profesor.js` y `Code.gs` coordinan el estado de sesión: etapas, pausa,
+  permisos, ataques, ejemplos, progreso y sincronización con Google Apps
+  Script.
 - `Code.gs` implementa el backend de Google Apps Script para sincronizar la
   sesión del formador y el progreso de los alumnos. `config.json` proporciona
   la URL del servicio, el código de sesión inicial y el intervalo de consulta.
@@ -39,8 +45,11 @@ Las acciones se ejecutan localmente en el móvil simulado: recordatorios,
 eventos, temporizadores, tareas, correos simulados y diplomas descargables. El
 correo real y los diplomas requieren activación del formador; el envío requiere
 confirmación del alumno y solo envía un resumen fijo, nunca mensajes del chat.
-La integración de webhooks y la evaluación efectiva de los ataques mediante la
-respuesta del modelo siguen pendientes.
+La conexión con Make o n8n queda como una posible ampliación demostrativa para
+el taller. La aplicación ya dispone de un contrato de webhooks en
+`TallerEmulacion.configurar()` y puede sustituir respuestas locales por un
+proveedor externo, pero esas plataformas no son necesarias para ejecutar el
+flujo ni para la experiencia didáctica actual.
 
 ## Ejecución local
 
