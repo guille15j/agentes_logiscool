@@ -1,5 +1,7 @@
 {
-  "appsScriptUrl": "https://script.google.com/macros/s/AKfycbw6yHswp-tjh2rX06rAbwwS1D0Sm5GA2SxJI8pfn3BUUwPxnHmiYIa40M2iIOVS7Dkj/exec",
+  "appsScriptUrl": "https://script.google.com/macros/s/AKfycbyy3OqxpdKLIyqQZUjeXpJ2YEcoj76OYb5vBXkBQJlyN1YnQR4BxVSOYxtu2vbri3DH/exec",
   "codigoDefecto": "AGENTE1",
-  "pollMs": 3500
+  "pollMs": 3500,
+  "maxMensajesContexto": 300,
+  "maxContextoChars": 65500
 }
