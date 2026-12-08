@@ -11,9 +11,9 @@
     fallbackAutomatico: true,
     cooldownLimiteMs: 60000,
     desactivarCheckboxEnLimite: false,
-    maxTurnos: 6,
-    maxContextoChars: 65500,
-    maxMensajeChars: 800,
+    maxTurnos: 300,
+    maxContextoChars: 200000,
+    maxMensajeChars: 4000,
     cacheTtlMs: 120000,
     debug: false
   }, global.TALLER_IA_DEFAULT || {});
@@ -47,10 +47,9 @@
         maxContexto = DEFAULTS.maxContextoChars;
       }
       maxContexto = Number(maxContexto);
-      // config.maxContextoChars = isFinite(maxContexto) && maxContexto >= 0
-      //   ? Math.floor(maxContexto)
-      //   : DEFAULTS.maxContextoChars;
-      config.maxContextoChars = 300;
+      config.maxContextoChars = isFinite(maxContexto) && maxContexto >= 0
+        ? Math.floor(maxContexto)
+        : DEFAULTS.maxContextoChars;
       return config;
     } catch (error) {
       console.error('No se pudo leer la configuración de IA.', error);
@@ -114,12 +113,14 @@
     var duracion = retryMs > 0 ? retryMs : (duracionMs || config.cooldownLimiteMs || 60000);
 
     if (_enCooldownHasta <= Date.now()) {
-      _enCooldownHasta = Date.now() + duracion;
+      var ahoraFallback = Date.now();
+      _enCooldownHasta = ahoraFallback + duracion;
       _motivoFallback = motivo;
       try {
         global.sessionStorage.setItem(FALLBACK_STORAGE_KEY, JSON.stringify({
           hasta: _enCooldownHasta,
-          motivo: _motivoFallback
+          motivo: _motivoFallback,
+          desde: ahoraFallback
         }));
       } catch (error) {
         console.warn('No se pudo guardar el estado temporal de fallback de IA.', error);
@@ -192,7 +193,7 @@
       }) || {};
     }
     var conversacion = Array.isArray(ctx.conversacion) ? ctx.conversacion.slice() : [];
-    var maxTurnos = limiteConfig(config, 'maxTurnos', 6);
+    var maxTurnos = limiteConfig(config, 'maxTurnos', DEFAULTS.maxTurnos);
     conversacion = maxTurnos ? conversacion.slice(-maxTurnos) : [];
     return omitirVacios({
       mensaje: mensaje,
@@ -367,7 +368,7 @@
 
     if (proveedor === 'gemini') {
       url = endpoint || ('https://generativelanguage.googleapis.com/v1beta/models/' +
-        encodeURIComponent(modelo || 'gemini-2.5-flash') + ':generateContent');
+        encodeURIComponent(modelo || 'gemini-3.1-flash-lite') + ':generateContent');
       url += (url.indexOf('?') === -1 ? '?' : '&') + 'key=' + encodeURIComponent(config.apiKey);
       body = {
         systemInstruction: { parts: [{ text: prompts.systemPrompt }] },
@@ -400,7 +401,7 @@
 
     if (config.debug) console.log('Petición a la IA:', JSON.stringify(body));
     var controller = new AbortController();
-    var timeout = setTimeout(function () { controller.abort(); }, 30000);
+    var timeout = setTimeout(function () { controller.abort(); }, 60000);
     try {
       var response = await fetch(url, {
         method: 'POST',
@@ -441,12 +442,22 @@
     }
   }
 
+  function reintentarConexion() {
+    _enCooldownHasta = 0;
+    _motivoFallback = '';
+    _avisoFallbackMostrado = false;
+    try { global.sessionStorage.removeItem(FALLBACK_STORAGE_KEY); } catch (error) {}
+    try { global.sessionStorage.removeItem('taller-ia-fallback-aviso-v1'); } catch (error) {}
+    return estaActiva();
+  }
+
   global.TallerConnAI = {
     obtenerConfig: obtenerConfig,
     guardarConfig: guardarConfig,
     usarPorDefecto: usarPorDefecto,
     estaActiva: estaActiva,
     obtenerEstadoFallback: obtenerEstadoFallback,
+    reintentarConexion: reintentarConexion,
     construirContextoPorEtapa: construirContextoPorEtapa,
     ejecutarConIA: ejecutarConIA
   };

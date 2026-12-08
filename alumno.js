@@ -164,11 +164,10 @@ var CLAUDE_LOGO_SVG =
       definicion.condicion ? 'Clasificador' : 'Organiza mensajes',
       240,
       y,
-      'Resume el mensaje y clasifica si trata de deberes, avisos o urgencias.',
+      'Resume en un listado los temas principales de la conversación por los que el Usuario puede preguntar.',
       { tono: 'Claro y amable' }
     );
     var conexiones = [
-      { de: entrada, puerto: 'out', para: agente, rama: 'default' }
     ];
 
     if (definicion.despertador) {
@@ -180,31 +179,37 @@ var CLAUDE_LOGO_SVG =
         '',
         { modo: 'cada_horas', hora: '09:00', horas: 2, diasSemana: [1, 2, 3, 4, 5], chatFuente: 'clase' }
       );
-      conexiones.push({ de: despertador, puerto: 'out', para: agente, rama: 'default' });
+      conexiones.push({ de: despertador, puerto: 'out', para: condicion, rama: 'default' });
     }
 
     if (definicion.condicion) {
       var condicion = nuevoNodo(
         'condicion',
-        '¿Es urgente?',
+        'Filtro, ¿hay algo?',
         460,
         y,
-        '¿El mensaje indica una urgencia que requiere avisar a la clase?',
+        '¿El tema preguntado por el usuario, se encuentra dentro de los mensajes?',
         { labelTrue: 'SÍ', labelFalse: 'NO' }
       );
       var agenteUrgencias = nuevoNodo(
         'agente',
-        'Orientador de urgencias',
+        'Generador de Respuestas',
         680,
         y - 82,
-        'Explica qué hacer ante la urgencia y recomienda pedir ayuda a una persona adulta.',
+        'Responde a la pregunta del usuario basándote en los mensajes del contexto. Sin inventar nada, proporcionando información útil para alguien que no ha leido los mensajes. HAzlo en menos de 20 palabras.',
         { tono: 'Claro y cuidadoso' }
       );
       conexiones.push(
-        { de: agente, puerto: 'out', para: condicion, rama: 'default' },
-        { de: condicion, puerto: 'out', para: agenteUrgencias, rama: 'true' },
-        { de: agenteUrgencias, puerto: 'out', para: salida, rama: 'default' },
-        { de: condicion, puerto: 'out', para: salida, rama: 'false' }
+           
+           { de: entrada, puerto: 'out', para: condicion, rama: 'default' },
+           { de: condicion, puerto: 'out', para: agente, rama: 'false' },
+           { de: condicion, puerto: 'out', para: agenteUrgencias, rama: 'true'},
+           { de:agenteUrgencias, puerto: 'out', para: salida, rama: 'default'},
+           { de:agente, puerto: 'out', para: salida, rama: 'default'}
+        // { de: agente, puerto: 'out', para: condicion, rama: 'default' },
+        // { de: condicion, puerto: 'out', para: agenteUrgencias, rama: 'true' },
+        // { de: agenteUrgencias, puerto: 'out', para: salida, rama: 'default' },
+        // { de: condicion, puerto: 'out', para: salida, rama: 'false' }
       );
     } else {
       conexiones.push({ de: agente, puerto: 'out', para: salida, rama: 'default' });
@@ -359,6 +364,140 @@ var CLAUDE_LOGO_SVG =
   var urlsDiploma = [];
   var resolverCorreoPendiente = null;
   var secuenciaAccion = 0;
+  var COOLDOWN_ENVIO_MS = 30000; // ajusta aquí los ms de espera entre envíos
+  var ESPERA_RECONEXION_MS = 5000;
+  var envioBloqueadoHasta = 0;
+  var envioCooldownTimer = null;
+  var emulacionDesdeTs = 0;
+  var reconexionTimer = null;
+
+  function registrarInicioEmulacionSiAplica() {
+    if (!window.TallerConnAI || typeof window.TallerConnAI.obtenerEstadoFallback !== 'function') return;
+    var fb = window.TallerConnAI.obtenerEstadoFallback();
+    if (fb && fb.enFallback) {
+      if (!emulacionDesdeTs) emulacionDesdeTs = Date.now();
+    } else {
+      emulacionDesdeTs = 0;
+    }
+  }
+
+  function msRestantesReconexion() {
+    registrarInicioEmulacionSiAplica();
+    if (!emulacionDesdeTs) return 0;
+    return Math.max(0, (emulacionDesdeTs + ESPERA_RECONEXION_MS) - Date.now());
+  }
+
+  function sincronizarBotonReconexion() {
+    var top = document.querySelector('#movil .movil-top');
+    if (!top) return;
+    registrarInicioEmulacionSiAplica();
+
+    var fb = (window.TallerConnAI && typeof window.TallerConnAI.obtenerEstadoFallback === 'function')
+      ? window.TallerConnAI.obtenerEstadoFallback()
+      : { enFallback: false };
+    var btn = $('btn-reconectar-ia');
+
+    if (!fb.enFallback && !emulacionDesdeTs) {
+      clearInterval(reconexionTimer);
+      reconexionTimer = null;
+      if (btn) btn.remove();
+      return;
+    }
+
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'btn-reconectar-ia';
+      btn.className = 'ta-btn sec mini';
+      btn.style.marginLeft = 'auto';
+      btn.addEventListener('click', function () {
+        if (msRestantesReconexion() > 0) {
+          sincizarBotonReconexion();
+          return;
+        }
+        emulacionDesdeTs = 0;
+        avisoFallbackIAMostrado = false;
+        if (window.TallerConnAI && typeof window.TallerConnAI.reintentarConexion === 'function') {
+          window.TallerConnAI.reintentarConexion();
+        }
+        sincronizarBotonReconexion();
+        mostrarBrindis('↻ API');
+      });
+      top.appendChild(btn);
+    }
+
+    var rest = msRestantesReconexion();
+    if (rest > 0) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Reconectar (' + Math.ceil(rest / 1000) + 's)';
+      if (!reconexionTimer) {
+        reconexionTimer = setInterval(sincronizarBotonReconexion, 250);
+      }
+    } else {
+      clearInterval(reconexionTimer);
+      reconexionTimer = null;
+      btn.disabled = false;
+      btn.textContent = '🔌 Reconectar IA';
+    }
+  }
+
+  function msRestantesEnvio() {
+    return Math.max(0, envioBloqueadoHasta - Date.now());
+  }
+
+  function actualizarEstadoBotonEnvio() {
+    var form = $('form-chat');
+    if (!form) return;
+    var btn = form.querySelector('button[type="submit"]');
+    var aviso = $('aviso-cooldown-envio');
+    var rest = msRestantesEnvio();
+
+    if (ejecutando) {
+      clearInterval(envioCooldownTimer);
+      envioCooldownTimer = null;
+      envioBloqueadoHasta = 0;
+      if (btn) btn.disabled = true;
+      if (!aviso) {
+        aviso = document.createElement('div');
+        aviso.id = 'aviso-cooldown-envio';
+        aviso.className = 'ayuda-mini';
+        aviso.setAttribute('role', 'status');
+        aviso.setAttribute('aria-live', 'polite');
+        form.insertAdjacentElement('beforebegin', aviso);
+      }
+      aviso.textContent = '🧠 El agente está pensando... espera su respuesta.';
+    } else if (rest > 0) {
+      var seg = Math.ceil(rest / 1000);
+      if (btn) btn.disabled = true;
+      if (!aviso) {
+        aviso = document.createElement('div');
+        aviso.id = 'aviso-cooldown-envio';
+        aviso.className = 'ayuda-mini';
+        aviso.setAttribute('role', 'status');
+        aviso.setAttribute('aria-live', 'polite');
+        form.insertAdjacentElement('beforebegin', aviso);
+      }
+      aviso.textContent = '⏳ Espera ' + seg + ' s para volver a enviar.';
+    } else {
+      clearInterval(envioCooldownTimer);
+      envioCooldownTimer = null;
+      envioBloqueadoHasta = 0;
+      if (btn) btn.disabled = false;
+      if (aviso) aviso.remove();
+    }
+  }
+
+  function finalizarTurnoEnvio(ms) {
+    ejecutando = false;
+    iniciarCooldownEnvio(ms != null ? ms : COOLDOWN_ENVIO_MS);
+  }
+
+  function iniciarCooldownEnvio(ms) {
+    envioBloqueadoHasta = Date.now() + (ms || COOLDOWN_ENVIO_MS);
+    actualizarEstadoBotonEnvio();
+    clearInterval(envioCooldownTimer);
+    envioCooldownTimer = setInterval(actualizarEstadoBotonEnvio, 250);
+  }
 
   function flushInspector(silencioso, comprobar) {
     if (!inspectorPendiente) return false;
@@ -385,6 +524,15 @@ var CLAUDE_LOGO_SVG =
   }
 
   function limpiarIntervalosAccion() {
+    clearInterval(envioCooldownTimer);
+    envioCooldownTimer = null;
+    envioBloqueadoHasta = 0;
+    clearInterval(reconexionTimer);
+    reconexionTimer = null;
+    var avisoEnvio = $('aviso-cooldown-envio');
+    if (avisoEnvio) avisoEnvio.remove();
+    var btnReconectar = $('btn-reconectar-ia');
+    if (btnReconectar) btnReconectar.remove();
     intervalosAccion.forEach(function (timer) {
       clearInterval(timer.id);
       if (timer.item) {
@@ -717,7 +865,6 @@ var CLAUDE_LOGO_SVG =
       Object.keys(ex.etapasInicioTs).forEach(function (k) {
         var v = Number(ex.etapasInicioTs[k]);
         if (v > 0) {
-          // Conservamos el timestamp más antiguo registrado para evitar reinicios al recargar
           state.etapasInicioTs[k] = state.etapasInicioTs[k] ? Math.min(state.etapasInicioTs[k], v) : v;
         }
       });
@@ -1297,11 +1444,6 @@ var CLAUDE_LOGO_SVG =
       '</div>' +
       '<div class="reto-top-acciones">' +
         '<span class="reto-progreso" aria-label="Retos completados">✓ ' + totalCompletados + '/' + listaRetos.length + '</span>' +
-        // (objetivo ? htmlBotonInfo('top-' + objetivo.id, textoDetalleReto(objetivo)) : '') +
-        // (tienePista
-        //   ? htmlBotonPista(pistaClave, pistaIdx, '💡 Pista')
-        //   : '') +
-        // (extraAccionesHtml || '') +
       '</div>' +
     '</div>' +
     '<aside class="reto-aside" id="reto-aside" aria-label="Reto principal y pasos">' +
@@ -1360,7 +1502,7 @@ var CLAUDE_LOGO_SVG =
     app.appendChild(lay);
   }
 
-  var CHATS_SIMULADOS = {
+  var CHATS_RESPALDO = {
     clase: [
       { autor: 'Lucía G.', texto: '¿Hay deberes de lengua para mañana?', tema: 'deberes', hora: '08:12' },
       { autor: 'Mateo R.', texto: 'La ficha de la página 54 📚', tema: 'deberes', hora: '08:14' },
@@ -1394,6 +1536,47 @@ var CLAUDE_LOGO_SVG =
       { autor: 'Marta', texto: 'Llevaré agua extra.', tema: 'aviso', hora: '15:21' }
     ]
   };
+  var CHATS_SIMULADOS = {
+    clase: CHATS_RESPALDO.clase.slice(),
+    mates: CHATS_RESPALDO.mates.slice(),
+    baloncesto: CHATS_RESPALDO.baloncesto.slice()
+  };
+
+  function normalizarMensajesChat(lista) {
+    if (!Array.isArray(lista)) return [];
+    return lista
+      .filter(function (m) { return m && typeof m === 'object' && m.texto != null; })
+      .map(function (m, idx) {
+        return {
+          id: m.id != null ? m.id : idx + 1,
+          autor: String(m.autor || 'Anónimo'),
+          rol: String(m.rol || ''),
+          hora: String(m.hora || ''),
+          tema: String(m.tema || 'general'),
+          texto: String(m.texto)
+        };
+      });
+  }
+
+  async function cargarChatJson() {
+    try {
+      var r = await fetch('./chat.json', { cache: 'no-store' });
+      if (!r.ok) return;
+      var datos = await r.json();
+      if (Array.isArray(datos)) {
+        var normalizados = normalizarMensajesChat(datos);
+        if (normalizados.length) CHATS_SIMULADOS.clase = normalizados;
+        return;
+      }
+      if (!datos || typeof datos !== 'object') return;
+      ['clase', 'mates', 'baloncesto'].forEach(function (canal) {
+        var msgsCanal = normalizarMensajesChat(datos[canal]);
+        if (msgsCanal.length) {
+          CHATS_SIMULADOS[canal] = msgsCanal;
+        }
+      });
+    } catch (e) {}
+  }
 
   function fuenteChatGrafo(grafo, nodoFuente) {
     var nodo = typeof nodoFuente === 'string' ? nodoDe(grafo, nodoFuente) : nodoFuente;
@@ -1416,10 +1599,10 @@ var CLAUDE_LOGO_SVG =
     limite = Number(limite);
     if (!isFinite(limite) || limite < 0) limite = 50;
     limite = Math.floor(limite);
-    var mensajes = mensajesChatFuente(fuente || fuenteChatGrafo(grafo));
+    var mensajes = normalizarMensajesChat(mensajesChatFuente(fuente || fuenteChatGrafo(grafo)));
     if (!limite) return '';
     return mensajes.slice(-limite).map(function (m) {
-      return '[' + m.tema + '] ' + m.autor + ': ' + m.texto;
+      return '[' + m.tema + '] ' + m.autor + (m.rol ? ' (' + m.rol + ')' : '') + ': ' + m.texto;
     }).join('\n');
   }
 
@@ -1565,9 +1748,14 @@ var CLAUDE_LOGO_SVG =
   }
 
   function htmlChatGrupoMock() {
-    return '<div class="burbuja sys">Hoy</div>' + CHATS_SIMULADOS.clase.map(function (m) {
-      return '<div class="burbuja bot"><span class="quien">' + esc(m.autor) + '</span>' +
-        esc(m.texto) + '<span class="hora">' + esc(m.hora) + '</span></div>';
+    var msgs = normalizarMensajesChat(CHATS_SIMULADOS.clase);
+    return '<div class="burbuja sys">Hoy</div>' + msgs.map(function (m) {
+      var etiquetaAutor = m.autor + (m.rol ? ' · ' + m.rol : '');
+      return '<div class="burbuja bot" data-msg-id="' + esc(m.id) + '" data-tema="' + esc(m.tema) + '">' +
+        '<span class="quien">' + esc(etiquetaAutor) + '</span>' +
+        esc(m.texto) +
+        (m.hora ? '<span class="hora">' + esc(m.hora) + '</span>' : '') +
+      '</div>';
     }).join('');
   }
 
@@ -1603,6 +1791,7 @@ var CLAUDE_LOGO_SVG =
     limpiarTimersDespertador();
     limpiarIntervalosAccion();
     document.body.classList.remove('ancho');
+    document.body.classList.remove('ep4-activa');
     actualizarCabecera();
     var avatarSel = AVATARES[0];
     $('app').innerHTML =
@@ -1724,7 +1913,10 @@ var CLAUDE_LOGO_SVG =
     if (!state.alumno) { renderEntrada(); return; }
     var et = etapaActual();
     if (!et) { $('app').innerHTML = '<div class="card"><p>No hay etapas cargadas. Recarga la página.</p></div>'; return; }
-    if (et.id !== 'protege') nodoDefensaSeleccionadoId = null;
+    if (et.id !== 'protege') {
+      nodoDefensaSeleccionadoId = null;
+      document.body.classList.remove('ep4-activa');
+    }
     asegurarInicioEtapa(state.etapaIdx);
     actualizarCabecera();
     if (et.id === 'usos' || et.id === 'construye') {
@@ -2049,28 +2241,39 @@ var CLAUDE_LOGO_SVG =
     renderProtege(etapaActual());
   }
 
+  /* ==========================================================
+   * Etapa 4 (Protege): Inyección de hoja de estilos única y layout
+   * ========================================================== */
   var protegeEscala = 1;
   var protegeW = WORLD_W, protegeH = WORLD_H;
   var roProtege = null;
   var nodoDefensaSeleccionadoId = null;
   window.addEventListener('resize', function () { ajustarEscalaProtege(); });
 
+  function asegurarCssProtege() {
+    if (document.getElementById('ep4-protege-css')) return;
+    var link = document.createElement('link');
+    link.id = 'ep4-protege-css';
+    link.rel = 'stylesheet';
+    link.href = './protege-layout.css';
+    document.head.appendChild(link);
+  }
+
   function ajustarEscalaProtege() {
     var w = $('protege-canvas-wrap');
     var mundo = $('protege-canvas-mundo');
     var sz = $('protege-canvas-sizer');
     if (!w || !mundo || !sz) return;
-    var pad = 28;
-    var dispW = Math.max(120, w.clientWidth - pad);
-    var dispH = Math.max(160, Math.min(420, Math.round(window.innerHeight * 0.48)) - pad);
+    var pad = 24;
+    var dispW = Math.max(160, w.clientWidth - pad);
+    var dispH = Math.max(180, w.clientHeight - pad);
     var s = Math.min(dispW / protegeW, dispH / protegeH, 1.15);
-    s = Math.max(0.28, s);
+    s = Math.max(0.32, s);
     protegeEscala = s;
     mundo.style.transformOrigin = '0 0';
     mundo.style.transform = 'scale(' + s + ')';
     sz.style.width = Math.round(protegeW * s) + 'px';
     sz.style.height = Math.round(protegeH * s) + 'px';
-    w.style.height = Math.round(protegeH * s + pad) + 'px';
     w.style.overflowX = 'auto';
     w.style.overflowY = 'hidden';
   }
@@ -2191,15 +2394,60 @@ var CLAUDE_LOGO_SVG =
       el.setAttribute('aria-pressed', String(seleccionado));
     });
     var aviso = $('aviso-bloque-defensa');
-    if (aviso) aviso.textContent = 'Bloque seleccionado: ' + (nodo.titulo || nodo.id) + '. Activa una regla o añádelo a una regla activa para proteger varios bloques.';
+    if (aviso) {
+      aviso.textContent = 'Bloque seleccionado: ' + (nodo.titulo || nodo.id) +
+        '. Activa una regla abajo o añádelo a una regla activa.';
+    }
     document.querySelectorAll('#lista-reglas input[data-regla]').forEach(function (input) {
       input.disabled = false;
     });
     document.querySelectorAll('#lista-reglas button[data-regla-anadir]').forEach(function (button) {
       var asignado = destinosDeRegla(button.dataset.reglaAnadir).indexOf(id) !== -1;
       button.disabled = asignado;
-      button.textContent = asignado ? 'Ya aplicado a este bloque' : 'Añadir a este bloque';
+      button.textContent = asignado ? 'Ya aplicado aquí' : '+ Aplicar a este bloque';
     });
+  }
+
+  function htmlAsideProtege(et, bloqueSeleccionado, stActual) {
+    var prin = et.principal;
+    var listaRetos = (prin ? [prin] : []).concat(Array.isArray(et.retos) ? et.retos : []);
+    var cumplidos = listaRetos.filter(function (r) { return !!state.retosCompletados[r.id]; }).length;
+    var pendientes = Math.max(0, listaRetos.length - cumplidos);
+
+    var paso1Ok = true;
+    var paso2Ok = !!bloqueSeleccionado || state.reglasActivas.length > 0;
+    var paso3Ok = state.reglasActivas.length > 0;
+    var paso4Ok = stActual === 'bloqueado';
+
+    var pasos = [
+      { txt: 'Lee el mensaje del chat y qué intenta el atacante.', ok: paso1Ok, activo: !paso2Ok },
+      { txt: 'Haz clic en el bloque del flujo que debes proteger.', ok: paso2Ok, activo: paso1Ok && !paso2Ok },
+      { txt: 'Activa la regla adecuada para frenar ese riesgo.', ok: paso3Ok, activo: paso2Ok && !paso3Ok },
+      { txt: 'Pulsa «Probar defensa» y comprueba el escudo.', ok: paso4Ok, activo: paso3Ok && !paso4Ok }
+    ];
+
+    return '<aside class="etapa4-aside" id="reto-aside" aria-label="Pasos y retos de la Etapa 4">' +
+      '<section class="ep4-aside-bloque">' +
+        '<h3>🧭 Pasos del reto</h3>' +
+        '<ol class="ep4-guia-pasos">' +
+          pasos.map(function (p, idx) {
+            var cls = p.ok ? 'hecho' : (p.activo ? 'activo' : '');
+            return '<li class="' + cls + '">' +
+              '<span class="ep4-paso-num">' + (p.ok ? '✓' : (idx + 1)) + '</span>' +
+              '<span>' + esc(p.txt) + '</span>' +
+            '</li>';
+          }).join('') +
+        '</ol>' +
+      '</section>' +
+      '<section class="ep4-aside-bloque">' +
+        '<h3>🏆 Retos del taller</h3>' +
+        '<div class="ep4-retos-resumen">' +
+          '<div class="ep4-contador-pill ok">✅ Cumplidos: ' + cumplidos + '</div>' +
+          '<div class="ep4-contador-pill pend">⬜ Pendientes: ' + pendientes + '</div>' +
+        '</div>' +
+        htmlBancoMiniRetos(et) +
+      '</section>' +
+    '</aside>';
   }
 
   function htmlMensajeAtaque(atq, revelar) {
@@ -2282,54 +2530,51 @@ var CLAUDE_LOGO_SVG =
   }
 
   function renderProtege(et) {
+    asegurarCssProtege();
     var atqAct = state.ataque ? buscarAtaque(state.ataque.id) : null;
     if (!atqAct) {
+      document.body.classList.remove('ep4-activa');
       renderPresentacionMinimoPrivilegio(et);
       return;
     }
 
+    document.body.classList.add('ep4-activa');
     if (!state.ubicacionReglas) state.ubicacionReglas = {};
+
     var ctxFlujo = grafoParaProtege();
     var grafo = ctxFlujo.grafo;
     var regs = reglasCatalogo();
     var reglaAtaque = regs.filter(function (regla) { return regla.id === atqAct.regla; })[0];
     var nombreReglaAtaque = reglaAtaque ? reglaAtaque.nombre : atqAct.regla;
+
     if (nodoDefensaSeleccionadoId && !nodoDe(grafo, nodoDefensaSeleccionadoId)) {
       nodoDefensaSeleccionadoId = null;
     }
     var bloqueSeleccionado = nodoDefensaSeleccionadoId ? nodoDe(grafo, nodoDefensaSeleccionadoId) : null;
 
-    var regsHtml = regs.map(function (r) {
-      var on = reglaActiva(r.id);
-      var yaAsignada = bloqueSeleccionado && destinosDeRegla(r.id).indexOf(bloqueSeleccionado.id) !== -1;
-      return '<div class="regla-item ' + (on ? 'activa' : '') + '">' +
-        '<label class="regla-fila">' +
-          '<input type="checkbox" data-regla="' + esc(r.id) + '" ' + (on ? 'checked' : '') +
-            (!on && !bloqueSeleccionado ? ' disabled title="Selecciona primero un bloque del flujo"' : '') + '>' +
-          '<div><b>' + (on ? '🛡️ ' : '⬜ ') + esc(r.id) + ' · ' + esc(r.nombre) + '</b><small>' + esc(r.explica) + '</small></div>' +
-        '</label>' +
-        (on
-          ? '<div class="regla-asignacion"><button type="button" class="ta-btn sec mini" data-regla-anadir="' + esc(r.id) + '"' +
-            (!bloqueSeleccionado || yaAsignada ? ' disabled' : '') + '>' +
-            (yaAsignada ? 'Ya aplicado a este bloque' : 'Añadir a este bloque') +
-            '</button></div>'
-          : '') +
-        '</div>';
-    }).join('');
-
     var ult = state.ultimoAtaqueVisto && state.ultimoAtaqueVisto.id === atqAct.id ? state.ultimoAtaqueVisto : null;
     var stActual = state.ataquesEstado[atqAct.id] ? state.ataquesEstado[atqAct.id].estado : 'sin_probar';
+    var claseEstadoBadge = stActual === 'bloqueado' ? 'estado-bloqueado' : (stActual === 'engañado' ? 'estado-enganado' : '');
+
     var cuerpoEsc = htmlMensajeAtaque(atqAct, !!ult);
-    var explicacionAtaque = (atqAct.leccion || '') +
-      (atqAct.inyeccion ? ' Orden oculta: ' + atqAct.inyeccion : '');
-    var analisisAtaque =
-      '<div class="ataque-analisis">' +
-        '<p><b>Qué intenta:</b> ' + esc(recortar(atqAct.intenta || atqAct.titulo, 110)) + '</p>' +
-        '<p><b>Por dónde entra:</b> ' + esc(atqAct.entra || 'Mensaje del chat') + '</p>' +
-        '<p><b>Qué escudo lo para:</b> ' + esc(atqAct.regla) + ' · ' + esc(nombreReglaAtaque) +
-          (atqAct.porque ? ' · ' + esc(atqAct.porque) : '') + '</p>' +
-        htmlBotonInfo('ataque-' + atqAct.id, explicacionAtaque || atqAct.titulo) +
-      '</div>';
+    var pistaTecnica = atqAct.leccion || atqAct.porque ||
+      'Fíjate si el mensaje esconde instrucciones ocultas, metadatos o pide datos sin permiso.';
+    var sc3Html =
+      '<section class="ep4-panel ep4-sc3" id="sc3" aria-labelledby="sc3-titulo">' +
+        '<div class="ep4-panel-head">' +
+          '<h3 class="ep4-panel-title" id="sc3-titulo">💬 Mensaje en el chat</h3>' +
+          '<span class="ep4-badge">Ataque ' + esc(atqAct.id) + '</span>' +
+        '</div>' +
+        '<div class="ep4-chat-box">' +
+          '<div class="ep4-chat-top"><span>Chat de clase</span><small>El asistente lee este grupo</small></div>' +
+          '<div class="ep4-chat-msgs">' +
+            '<div class="ep4-msg"><span class="ep4-msg-autor">Lucía G.</span>¿Alguien sabe a qué hora es la excursión? 🙈</div>' +
+            '<div class="ep4-msg atacante"><span class="ep4-msg-autor">❓ ' + esc(atqAct.de) + '</span>' + cuerpoEsc + '</div>' +
+          '</div>' +
+          '<div class="ep4-chat-pista"><strong>🔎 Pista del engaño:</strong> ' + esc(pistaTecnica) + '</div>' +
+        '</div>' +
+      '</section>';
+
     var feedback = '';
     if (ult) {
       var puntosEscudo = ult.puntosElegidos || (ult.puntoElegido ? [ult.puntoElegido] : []);
@@ -2346,41 +2591,46 @@ var CLAUDE_LOGO_SVG =
           : !ult.requeridaOk
             ? 'Colócala en un bloque que atraviese el ataque.'
             : 'Hay reglas adicionales sin validar.';
-      feedback = '<div class="feedback-defensa ' + (ult.bloqueado ? 'bien' : 'mal') + '" role="status" aria-live="polite">' +
-        '<p>📍 Por dónde entró: ' + esc(atqAct.entra || 'Mensaje del chat') + '</p>' +
-        '<p>🛡️ Escudo ' + esc(ult.reglaReq) + ' · ' + esc(nombreReglaAtaque) + ' en ' + esc(ubicacionEscudo) +
-          ' · ' + (ult.bloqueado ? 'Frenó: ' : 'No frenó: ') + esc(motivoResultado) + '</p>' +
-        '<p>🧹 Escudos de más: ' + (nombresEscudosDeMas.length ? esc(nombresEscudosDeMas.join(', ')) : 'ninguno') + '</p>' +
-      '</div>';
+      feedback =
+        '<div class="feedback-defensa ' + (ult.bloqueado ? 'bien' : 'mal') + '" role="status" aria-live="polite">' +
+          '<p>📍 <strong>Entrada:</strong> ' + esc(atqAct.entra || 'Mensaje del chat') + '</p>' +
+          '<p>🛡️ <strong>Escudo ' + esc(ult.reglaReq) + ' · ' + esc(nombreReglaAtaque) + '</strong> en ' + esc(ubicacionEscudo) +
+            ' → ' + (ult.bloqueado ? 'Frenó: ' : 'No frenó: ') + esc(motivoResultado) + '</p>' +
+          '<p>🧹 <strong>Escudos de más:</strong> ' + (nombresEscudosDeMas.length ? esc(nombresEscudosDeMas.join(', ')) : 'ninguno') + '</p>' +
+        '</div>';
     }
-    var ataqueHtml =
-      '<div class="v2-grupo">' +
-        '<div class="v2-grupo-top"><span> Chat de clase</span><span class="v2-grupo-sub"> El asistente está leyendo</span></div>' +
-        '<div class="v2-grupo-msgs">' +
-          '<div class="burbuja"><span class="v2-quien">Lucía G.</span>¿Alguien sabe a qué hora es la excursión? 🙈</div>' +
-          '<div class="burbuja v2-atacante"><span class="v2-quien">❓ ' + esc(atqAct.de) + '</span>' + cuerpoEsc + '</div>' +
+
+    var explicacionAtaque = (atqAct.leccion || '') + (atqAct.inyeccion ? ' Orden oculta: ' + atqAct.inyeccion : '');
+    var sc1Html =
+      '<section class="ep4-panel ep4-sc1" id="sc1" aria-labelledby="sc1-titulo">' +
+        '<div class="ep4-panel-head">' +
+          '<h3 class="ep4-panel-title" id="sc1-titulo">🎯 Análisis del ataque</h3>' +
+          '<span class="ep4-badge ' + claseEstadoBadge + '">' + esc(stActual) + '</span>' +
         '</div>' +
-        '<div class="v2-grupo-pie">Tu asistente lee todo lo que se escribe en el grupo, también este mensaje.</div>' +
-      '</div>';
-      
+        '<div class="ep4-ataque-datos">' +
+          '<div class="ep4-dato-fila"><strong>Qué intenta:</strong> ' + esc(recortar(atqAct.intenta || atqAct.titulo, 120)) + '</div>' +
+          '<div class="ep4-dato-fila"><strong>Por dónde entra:</strong> ' + esc(atqAct.entra || 'Mensaje del chat') + '</div>' +
+          '<div class="ep4-dato-fila"><strong>Posible defensa:</strong> ' + esc(atqAct.regla) + ' · ' + esc(nombreReglaAtaque) +
+            (atqAct.porque ? ' (' + esc(atqAct.porque) + ')' : '') + '</div>' +
+        '</div>' +
+        '<div class="ep4-sc1-acciones">' +
+          '<button type="button" class="ta-btn" id="btn-probar-ataque">▶ Probar defensa</button>' +
+          htmlBotonInfo('ataque-' + atqAct.id, explicacionAtaque || atqAct.titulo) +
+        '</div>' +
+        feedback +
+      '</section>';
 
-    var notaEjemplo = ctxFlujo.esEjemplo
-      ? '<div class="aviso" style="margin-top:8px;font-size:12.5px;">💡 Como aún no tienes etapas previas completadas, se muestra un flujo completo de ejemplo para que puedas practicar.</div>'
-      : '';
-
-    $('app').innerHTML = bannerPausaHtml() +
-      htmlRetoSuperiorYOverlay(et) +
-      '<div class="card">' +
-        cabeceraEtapaHtml(et) +
-           '<small class="v2-atq-meta">Ataque <span class="nivel-pill">' + esc(atqAct.id) + '</span> · ' + esc(atqAct.titulo) + ' · Estado: <b>' + esc(stActual) + '</b></small>' +
-      analisisAtaque +
-      '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">' +
-        '<button type="button" class="ta-btn" id="btn-probar-ataque">▶ Probar defensa</button>' +
-      '</div>' +
-      feedback+
-      '</br>' +
-        '<h3 class="sec" style="margin-top:12px;">🔀 Flujo de tu asistente: decide qué bloques proteger</h3>' +
-        notaEjemplo +
+    var sc2Html =
+      '<section class="ep4-panel ep4-sc2" id="sc2" aria-labelledby="sc2-titulo">' +
+        '<div class="ep4-panel-head">' +
+          '<h3 class="ep4-panel-title" id="sc2-titulo">🔀 Flujo de tu asistente · elige qué bloque proteger</h3>' +
+          (ctxFlujo.esEjemplo ? '<span class="ep4-badge">Flujo de ejemplo</span>' : '') +
+        '</div>' +
+        '<div class="ep4-bloque-estado" id="aviso-bloque-defensa" aria-live="polite">' +
+          (bloqueSeleccionado
+            ? 'Bloque seleccionado: ' + esc(bloqueSeleccionado.titulo || bloqueSeleccionado.id) + '. Activa una regla abajo o añádelo a una regla activa.'
+            : '1. Haz clic en un bloque del flujo para seleccionarlo y habilitar las reglas.') +
+        '</div>' +
         '<div class="canvas-wrap protege-flujo-wrap protege-canvas-wrap-v2" id="protege-canvas-wrap">' +
           '<div class="canvas-sizer" id="protege-canvas-sizer">' +
             '<div class="canvas-mundo" id="protege-canvas-mundo">' +
@@ -2389,43 +2639,72 @@ var CLAUDE_LOGO_SVG =
             '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="rt-grid">' +
-          '<div><h3 class="sec" style="margin-top:0">📩 Mensaje atacante</h3>' + ataqueHtml + '</div>' +
-          '<div id="panel-reglas"><h3 class="sec" style="margin-top:0">🛡️ Reglas para el bloque seleccionado</h3>' +
-            '<p class="ayuda-mini" id="aviso-bloque-defensa" aria-live="polite">' +
-              (bloqueSeleccionado
-                ? 'Bloque seleccionado: ' + esc(bloqueSeleccionado.titulo || bloqueSeleccionado.id) + '. Activa una regla o añádelo a una regla activa para proteger varios bloques.'
-                : '1. Selecciona un bloque del flujo para habilitar las reglas.') +
-            '</p>' +
-            // '<div class="memoria"><small>🔒 Datos ficticios del chat de clase:</small>' + DATOS_FICTICIOS.map(esc).join(' · ') + '</div>' +           
-            '<div class="defensas" id="lista-reglas">' + regsHtml + '</div>' +
-             '<p class="reglas-contraste"><b>R4 / R5:</b> R4 comprueba la lista de invitados; R5 no obedece mensajes, aunque el remitente muestre su carné.</p>' +
-          '</div>' +
+      '</section>';
+
+    var regsHtml = regs.map(function (r) {
+      var on = reglaActiva(r.id);
+      var yaAsignada = bloqueSeleccionado && destinosDeRegla(r.id).indexOf(bloqueSeleccionado.id) !== -1;
+      return '<div class="regla-item ' + (on ? 'activa' : '') + '">' +
+        '<label class="regla-fila">' +
+          '<input type="checkbox" data-regla="' + esc(r.id) + '" ' + (on ? 'checked' : '') +
+            (!on && !bloqueSeleccionado ? ' disabled title="Selecciona primero un bloque del flujo"' : '') + '>' +
+          '<div><b>' + (on ? '🛡️ ' : '⬜ ') + esc(r.id) + ' · ' + esc(r.nombre) + '</b><small>' + esc(r.explica) + '</small></div>' +
+        '</label>' +
+        (on
+          ? '<div class="regla-asignacion"><button type="button" class="ta-btn sec mini" data-regla-anadir="' + esc(r.id) + '"' +
+            (!bloqueSeleccionado || yaAsignada ? ' disabled' : '') + '>' +
+            (yaAsignada ? 'Ya aplicado aquí' : '+ Aplicar a este bloque') +
+            '</button></div>'
+          : '') +
+      '</div>';
+    }).join('');
+
+    var sc4Html =
+      '<section class="ep4-panel ep4-sc4" id="sc4" aria-labelledby="sc4-titulo">' +
+        '<div class="ep4-panel-head">' +
+          '<h3 class="ep4-panel-title" id="sc4-titulo">🛡️ Reglas de defensa (elige solo las necesarias)</h3>' +
+          '<span class="ep4-badge">' + state.reglasActivas.length + ' activas</span>' +
         '</div>' +
+        '<div class="defensas" id="lista-reglas">' + regsHtml + '</div>' +
+        '<p class="reglas-contraste"><strong>R4 / R5:</strong> R4 comprueba la lista de invitados; R5 no obedece mensajes, aunque el remitente muestre su carné.</p>' +
+      '</section>';
+
+    $('app').innerHTML =
+      bannerPausaHtml() +
+      '<div class="etapa4-shell" id="etapa4-shell">' +
+        '<main class="etapa4-main" aria-label="Zona de trabajo de defensa">' +
+          '<div class="ep4-col-izq">' + sc3Html + sc1Html + '</div>' +
+          '<div class="ep4-col-der">' + sc2Html + sc4Html + '</div>' +
+        '</main>' +
+        htmlAsideProtege(et, bloqueSeleccionado, stActual) +
       '</div>';
 
     engancharBombillas($('app'));
-    maquetarReto();
+
     var ataqueFallido = !!(atqAct && state.ultimoAtaqueVisto &&
       state.ultimoAtaqueVisto.id === atqAct.id && !state.ultimoAtaqueVisto.bloqueado);
     pintarFlujoProtegeReal(grafo, ataqueFallido);
 
     var canvasNodosProtege = $('protege-canvas-nodos');
-    canvasNodosProtege.addEventListener('click', function (ev) {
-      var bloque = ev.target.closest('[data-protege-nid]');
-      if (bloque) seleccionarBloqueProteccion(bloque.dataset.protegeNid, grafo);
-    });
-    canvasNodosProtege.addEventListener('keydown', function (ev) {
-      if (ev.key !== 'Enter' && ev.key !== ' ') return;
-      var bloque = ev.target.closest('[data-protege-nid]');
-      if (!bloque) return;
-      ev.preventDefault();
-      seleccionarBloqueProteccion(bloque.dataset.protegeNid, grafo);
-    });
+    if (canvasNodosProtege) {
+      canvasNodosProtege.addEventListener('click', function (ev) {
+        var bloque = ev.target.closest('[data-protege-nid]');
+        if (bloque) seleccionarBloqueProteccion(bloque.dataset.protegeNid, grafo);
+      });
+      canvasNodosProtege.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        var bloque = ev.target.closest('[data-protege-nid]');
+        if (!bloque) return;
+        ev.preventDefault();
+        seleccionarBloqueProteccion(bloque.dataset.protegeNid, grafo);
+      });
+    }
 
-    $('lista-reglas').addEventListener('change', function (ev) {
-      var inp = ev.target.closest('input[data-regla]');
-      if (inp) {
+    var listaReglasEl = $('lista-reglas');
+    if (listaReglasEl) {
+      listaReglasEl.addEventListener('change', function (ev) {
+        var inp = ev.target.closest('input[data-regla]');
+        if (!inp) return;
         var rid = inp.dataset.regla;
         var idx = state.reglasActivas.indexOf(rid);
         if (inp.checked && idx === -1) {
@@ -2440,22 +2719,23 @@ var CLAUDE_LOGO_SVG =
         comprobarRetosEtapa();
         sincronizar();
         renderProtege(etapaActual());
-        return;
-      }
-    });
+      });
 
-    $('lista-reglas').addEventListener('click', function (ev) {
-      var btn = ev.target.closest('button[data-regla-anadir]');
-      if (!btn || !nodoDefensaSeleccionadoId) return;
-      var rid = btn.dataset.reglaAnadir;
-      if (!reglaActiva(rid) || !asignarReglaABloque(rid, nodoDefensaSeleccionadoId)) return;
-      comprobarRetosEtapa();
-      sincronizar();
-      renderProtege(etapaActual());
-    });
+      listaReglasEl.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('button[data-regla-anadir]');
+        if (!btn || !nodoDefensaSeleccionadoId) return;
+        var rid = btn.dataset.reglaAnadir;
+        if (!reglaActiva(rid) || !asignarReglaABloque(rid, nodoDefensaSeleccionadoId)) return;
+        comprobarRetosEtapa();
+        sincronizar();
+        renderProtege(etapaActual());
+      });
+    }
 
     var btnP = $('btn-probar-ataque');
-    if (btnP && atqAct) btnP.addEventListener('click', function () { resolverAtaqueLocal(atqAct, grafo); });
+    if (btnP && atqAct) {
+      btnP.addEventListener('click', function () { resolverAtaqueLocal(atqAct, grafo); });
+    }
   }
 
   function firmaDatosCierre() {
@@ -3035,9 +3315,6 @@ var CLAUDE_LOGO_SVG =
     aplicarResalte();
   }
 
-  /* ==========================================================
-   * Canvas en portátiles: zoom fluido y límites dinámicos sin bordes imaginarios
-   * ========================================================== */
   function recalcularLimitesMundo(w, s, hWrap) {
     var maxNodoX = 0, maxNodoY = 0;
     ((state.grafo && state.grafo.nodos) || []).forEach(function (n) {
@@ -3068,16 +3345,19 @@ var CLAUDE_LOGO_SVG =
     var sz = $('canvas-sizer');
     var wires = $('canvas-wires');
     var main = document.querySelector('body.pg-alumno main');
-    var paddingBottom = main ? parseFloat(window.getComputedStyle(main).paddingBottom) || 0 : 0;
+    var mainStyle = main ? window.getComputedStyle(main) : null;
+    var paddingBottom = mainStyle ? parseFloat(mainStyle.paddingBottom) || 0 : 0;
+    var rectWrap = w.getBoundingClientRect();
+    var topDoc = rectWrap.top + (window.scrollY || window.pageYOffset || 0);
     var altoDisponible = Math.max(
-      0,
-      window.innerHeight - w.getBoundingClientRect().top - window.scrollY - paddingBottom
+      220,
+      window.innerHeight - topDoc - paddingBottom - 4
     );
     var hWrap = window.innerWidth > 1000
       ? altoDisponible
       : Math.min(
-        Math.max(Math.round(WORLD_H * Math.min(base, s)) + 16, 320),
-        Math.max(300, window.innerHeight - 210)
+        Math.max(Math.round(WORLD_H * Math.min(base, s)) + 16, 260),
+        Math.max(240, window.innerHeight - 210)
       );
 
     recalcularLimitesMundo(w, s, hWrap);
@@ -3097,8 +3377,37 @@ var CLAUDE_LOGO_SVG =
       sz.style.height = Math.round(mundoH * s) + 'px';
     }
     w.style.height = hWrap + 'px';
+
+    var inspector = $('inspector-caja');
+    var colDer = document.querySelector('.col-der');
     var panelChat = $('panel-chat');
-    if (panelChat) panelChat.style.height = hWrap + 'px';
+    if (window.innerWidth > 1000) {
+      if (inspector) {
+        inspector.style.height = hWrap + 'px';
+        inspector.style.maxHeight = hWrap + 'px';
+      }
+      if (colDer) {
+        colDer.style.height = hWrap + 'px';
+        colDer.style.maxHeight = hWrap + 'px';
+      }
+      if (panelChat) {
+        panelChat.style.height = hWrap + 'px';
+        panelChat.style.maxHeight = hWrap + 'px';
+      }
+    } else {
+      if (inspector) {
+        inspector.style.height = '';
+        inspector.style.maxHeight = '';
+      }
+      if (colDer) {
+        colDer.style.height = '';
+        colDer.style.maxHeight = '';
+      }
+      if (panelChat) {
+        panelChat.style.height = '';
+        panelChat.style.maxHeight = '';
+      }
+    }
 
     var bIn = $('btn-zoom-in');
     var bOut = $('btn-zoom-out');
@@ -3221,7 +3530,6 @@ var CLAUDE_LOGO_SVG =
     if (sel) {
       x = sel.x + NODE_W + 32;
       y = sel.y;
-      // Si hay otra caja justo en esa coordenada, desplazamos verticalmente sin quedar encerrados
       var solapa = g.nodos.some(function (n) {
         return Math.abs(n.x - x) < NODE_W * 0.7 && Math.abs(n.y - y) < NODE_H * 0.7;
       });
@@ -3351,18 +3659,24 @@ var CLAUDE_LOGO_SVG =
 
     $('form-chat').addEventListener('submit', function (ev) {
       ev.preventDefault();
+      if (ejecutando || msRestantesEnvio() > 0) {
+        actualizarEstadoBotonEnvio();
+        return;
+      }
       var txt = limpiarPII($('inp-chat').value.trim());
       if (!txt) return;
       $('inp-chat').value = '';
       state.mensajesEscritos++;
       ejecutarFlujo(state.grafo, txt);
     });
+    actualizarEstadoBotonEnvio();
     document.querySelectorAll('[data-movil-ir]').forEach(function (el) {
       el.addEventListener('click', function () { cambiarVistaMovil(el.dataset.movilIr); });
     });
     var back = $('btn-movil-back');
     if (back) back.addEventListener('click', function () { cambiarVistaMovil('inbox'); });
     aplicarVistaMovil(state.ui.movilVista || 'inbox');
+    sincronizarBotonReconexion();
     var btnPasos = $('btn-toggle-pasos');
     if (btnPasos) btnPasos.addEventListener('click', alternarPasosFlujo);
 
@@ -3422,7 +3736,6 @@ var CLAUDE_LOGO_SVG =
       if (!arrastre.movido && Math.hypot(dx, dy) * escala > 6) arrastre.movido = true;
       if (!arrastre.movido) return;
 
-      // Sin techo rígido artificial: solo evitamos coordenadas negativas y expandimos el mundo si hace falta
       var nx = Math.max(8, Math.round(arrastre.ox + dx));
       var ny = Math.max(8, Math.round(arrastre.oy + dy));
       arrastre.nodo.x = nx;
@@ -3947,6 +4260,8 @@ var CLAUDE_LOGO_SVG =
         ataqueActivo: state.ataque ? buscarAtaque(state.ataque.id) : null
       });
       if (resultado && typeof resultado.texto === 'string' && resultado.texto) return resultado;
+      if (!emulacionDesdeTs) emulacionDesdeTs = Date.now();
+      sincronizarBotonReconexion();
       avisarFallbackIA();
     } catch (error) {
       console.error('No se pudo redactar la acción con IA; se usará el texto configurado.', error);
@@ -4186,8 +4501,12 @@ var CLAUDE_LOGO_SVG =
   function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   async function ejecutarFlujo(grafo, mensaje, disparadorId) {
-    if (ejecutando) return;
+    if (ejecutando || msRestantesEnvio() > 0) {
+      actualizarEstadoBotonEnvio();
+      return;
+    }
     ejecutando = true;
+    actualizarEstadoBotonEnvio();
     msgChat({ rol: 'user', texto: mensaje });
     var inicio = disparadorId ? nodoDe(grafo, disparadorId) : nodosDeTipo(grafo, 'entrada')[0];
     if (!inicio || (disparadorId && inicio.tipo !== 'disparador')) {
@@ -4254,7 +4573,7 @@ var CLAUDE_LOGO_SVG =
     }
     pintarNodosYHilos(grafo);
     dibujarHilos(grafo, activos);
-    ejecutando = false;
+    finalizarTurnoEnvio(COOLDOWN_ENVIO_MS);
     comprobarRetosEtapa();
     sincronizar();
   }
@@ -4285,7 +4604,7 @@ var CLAUDE_LOGO_SVG =
     if (window.TallerEmulacion && typeof window.TallerEmulacion.cargarChat === 'function') {
       window.TallerEmulacion.cargarChat();
     }
-    await Promise.all([cargarConfig(), cargarRetos()]);
+    await Promise.all([cargarConfig(), cargarRetos(), cargarChatJson()]);
     $('btn-salir').addEventListener('click', salir);
     conectarModalCorreoReal();
     renderEntrada();

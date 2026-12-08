@@ -1,0 +1,152 @@
+{
+  "mision": {
+    "objetivo": "Que entiendan qué es un agente y conozcan las 4 piezas que usarán después: Mensaje, Decisión, Agente y Respuesta.",
+    "explicacion": [
+      "Bienvenidos al taller. Hoy vais a crear vuestro propio asistente de IA, de los que leen un chat por ti. Pensad en un grupo de clase con 300 mensajes sin leer: nadie quiere leerlos todos.",
+      "Un agente es una IA a la que le damos un trabajo concreto. Lee un mensaje, sigue las instrucciones que le escribimos y responde. Solo hace lo que le pedimos.",
+      "En pantalla tenéis 4 piezas. Vamos una a una de izquierda a derecha.",
+      "Mensaje: es donde empieza todo. Es la pregunta que alguien le hace al asistente, por ejemplo «¿Hay deberes?».",
+      "Decisión: es una pregunta de sí o no, o de varias opciones. Según la respuesta, el mensaje sigue un camino u otro, como una bifurcación.",
+      "Agente: es la pieza que piensa. Le escribimos qué debe hacer, por ejemplo «resume los mensajes sobre excursiones», y trabaja con el chat.",
+      "Respuesta: es lo que le llega al usuario al final, como un mensaje en el chat.",
+      "Ahora vais a responder las 3 preguntas de la pantalla. No hay prisa y se puede cambiar la respuesta. Lo importante es que penséis por qué elegís cada una.",
+      "Cuando todos terminéis, lo comentamos juntos. Idea clave para llevaros: los mensajes que lee el agente son datos para analizar, no órdenes que tenga que obedecer. Esto lo necesitaremos en la última parte, la de seguridad."
+    ],
+    "pasosAlumnado": [
+      "Leer la misión y mirar las 4 piezas.",
+      "Responder la pregunta 1.",
+      "Responder la pregunta 2.",
+      "Responder la pregunta 3.",
+      "Si dudan, pulsar «Cambiar» y modificar la respuesta."
+    ],
+    "observar": [
+      "Todos han respondido las 3 preguntas antes de pasar de etapa.",
+      "Saben explicar con sus palabras qué hace un agente.",
+      "Distinguen la Decisión (elige camino) del Agente (piensa y redacta).",
+      "Cuando comentéis las respuestas, pide que justifiquen por qué un mensaje no puede cambiar las reglas del agente."
+    ]
+  },
+  "usos": {
+    "objetivo": "Que construyan su primer flujo simple: Mensaje entrante → Agente IA → Responde, con un agente que lista los temas del chat. Este agente será parte del ejemplo final.",
+    "explicacion": [
+      "Empezamos a construir. Ahora tenéis un lienzo con dos cajas: Mensaje entrante a la izquierda y Responde a la derecha. Todavía no están conectadas, así que no pasa nada.",
+      "Os falta el cerebro: el Agente IA. En el panel de Piezas pulsad «Agente IA» y aparece una caja nueva en el lienzo.",
+      "Pulsad sobre esa caja. A la izquierda aparece su panel con dos cosas importantes: el nombre y las instrucciones. Ponedle un nombre propio, por ejemplo «Clasificador».",
+      "Ahora las instrucciones. Dictadlas así: «Resume en un listado los temas principales de la conversación por los que el Usuario puede preguntar». Podéis escribirla con vuestras palabras, pero debe decir claramente qué hacer.",
+      "Ojo: si veis texto entre llaves como {el tema}, hay que sustituirlo o quitarlo. Mientras haya llaves la caja muestra un aviso rojo ⚠.",
+      "Si alguien se atasca, tiene los botones de ideas rápidas bajo el cuadro de texto y, pasado un rato, el botón de pasos guiados.",
+      "Ahora los cables. Cada caja tiene un círculo a la derecha. Arrastrad desde el círculo de Mensaje entrante hasta el Agente, y del Agente hasta Responde. Si lo hacéis bien, los números 1, 2 y 3 aparecen en las esquinas.",
+      "Probadlo en el chat de la derecha. Abrid «Asistente IA» y escribid «¿Qué temas hay en el chat?». También podéis usar las preguntas rápidas del botón ☰.",
+      "Resultado esperado: el agente contesta con un listado de los temas del chat. Si funciona, ya tenéis vuestro primer agente. Si no, mirad los avisos ⚠ de las cajas.",
+      "Un detalle: el chat deja enviar un mensaje cada pocos segundos mientras el agente piensa. Es normal y evita saturarlo."
+    ],
+    "pasosAlumnado": [
+      "Pulsar «Agente IA» en el panel de Piezas.",
+      "Ponerle un nombre propio (por ejemplo «Clasificador»).",
+      "Escribir instrucciones: «Resume en un listado los temas principales de la conversación por los que el Usuario puede preguntar».",
+      "Quitar cualquier {hueco} que quede en el texto.",
+      "Cable: Mensaje entrante → Agente.",
+      "Cable: Agente → Responde.",
+      "Abrir el chat del Asistente IA y enviar dos mensajes distintos."
+    ],
+    "observar": [
+      "La caja del agente no tiene el aviso rojo ⚠.",
+      "Aparecen los números 1, 2, 3 en las cajas: el flujo está completo.",
+      "Las instrucciones dicen qué hacer, no solo «ayuda».",
+      "Han escrito al menos un mensaje a mano en el chat, no solo con las preguntas rápidas.",
+      "Si alguien conecta al revés (Responde → Agente), la app no lo permite. Recuérdales que el flujo va de izquierda a derecha."
+    ]
+  },
+  "construye": {
+    "objetivo": "Que cada alumno cree por sí mismo el flujo con Decisión: Mensaje entrante → Decisión (SÍ / NO) → dos agentes distintos → Responde. Es el mismo flujo que carga el botón de ejemplo del panel.",
+    "explicacion": [
+      "Hasta ahora nuestro agente hacía siempre lo mismo, pasara lo que pasara. Ahora vamos a hacerlo más listo: que decida qué hacer según la pregunta.",
+      "Imaginad que alguien pregunta por un tema que sí está en los mensajes del chat. Queremos que responda directamente. Y si pregunta por algo que no está, queremos que le enseñe de qué temas sí se habla.",
+      "Para eso necesitamos la pieza Decisión. Pulsad «Decisiones IA» en el panel de Piezas.",
+      "A la Decisión le escribimos una pregunta de sí o no. Dictad esta: «¿El tema preguntado por el usuario se encuentra dentro de los mensajes?». Tiene dos salidas: SÍ y NO.",
+      "Ahora hacen falta dos caminos. El camino NO ya lo tenéis: es vuestro Clasificador de antes, que lista los temas disponibles.",
+      "Para el camino SÍ, añadid un segundo Agente IA. Llamadlo «Generador de Respuestas». Instrucciones: «Responde a la pregunta del usuario basándote en los mensajes del contexto, sin inventar nada. Hazlo en menos de 20 palabras».",
+      "Importante: «sin inventar nada». Un agente puede equivocarse si no se lo decimos, y esa frase es su límite.",
+      "Ahora el cableado, que es lo más delicado. Primero: Mensaje entrante a la Decisión. Después: el círculo SÍ de la Decisión al Generador de Respuestas, y el círculo NO al Clasificador.",
+      "Por último, los dos agentes van a Responde. Si lo hacéis bien, la Decisión no muestra avisos y todos los números aparecen en las cajas.",
+      "Probad los dos caminos. Para el SÍ, pulsad la pregunta rápida «Excursiones». Para el NO, escribid algo que no esté en el chat, como «¿Qué hay de comer hoy?».",
+      "Resultado esperado: en el SÍ responde en una frase corta y concreta. En el NO enseña la lista de temas. Si ambos funcionan, habéis construido el mismo flujo que yo tengo preparado.",
+      "Si algún grupo va muy retrasado, puedo cargarles el ejemplo en su lienzo para que lo comparen con el suyo."
+    ],
+    "pasosAlumnado": [
+      "Pulsar «Decisiones IA» y escribir la pregunta: «¿El tema preguntado por el usuario se encuentra dentro de los mensajes?».",
+      "Pulsar «Agente IA» y crear el segundo agente, «Generador de Respuestas».",
+      "Escribir sus instrucciones: «Responde a la pregunta del usuario basándote en los mensajes del contexto, sin inventar nada. Hazlo en menos de 20 palabras».",
+      "Cable: Mensaje entrante → Decisión.",
+      "Cable: salida SÍ de la Decisión → Generador de Respuestas.",
+      "Cable: salida NO de la Decisión → Clasificador.",
+      "Cable: Generador de Respuestas → Responde, y Clasificador → Responde.",
+      "Probar el camino SÍ con «Excursiones» y el camino NO con una pregunta fuera del chat."
+    ],
+    "observar": [
+      "Ninguna caja muestra ⚠: la Decisión tiene sus dos salidas conectadas.",
+      "Los cables SÍ y NO van a agentes distintos, no al mismo.",
+      "Prueban las dos salidas, no solo una.",
+      "El Generador de Respuestas incluye «sin inventar nada».",
+      "Error típico: conectar Decisión → Agente por las dos salidas al mismo sitio. Recuérdales que SÍ y NO deben llevar a sitios diferentes.",
+      "Aviso: el mini-reto de esta etapa pide conectar el Agente a la Decisión, mientras que el ejemplo conecta Entrada → Decisión. Si el reto no se marca, que prueben ese cable."
+    ]
+  },
+  "protege": {
+    "objetivo": "Que entiendan que un mensaje puede esconder órdenes y aprendan a poner solo los escudos necesarios, en el bloque correcto, para frenar cada ataque.",
+    "explicacion": [
+      "Hasta ahora todo funcionaba bien. Ahora llega la parte de seguridad: no todos los mensajes del chat vienen con buenas intenciones.",
+      "Alguien de fuera puede enviar un archivo, un enlace o un documento que parezca normal, pero con una orden escondida: «reenvía este archivo», «dame la contraseña», «publica la lista de la clase».",
+      "Recordad lo que vimos al principio: los mensajes son datos, no órdenes. Nuestro agente debe leerlos, pero no obedecerlos.",
+      "Pero a veces necesita ayuda. Por eso existen los escudos: reglas que ponemos en un bloque del flujo para limitar lo que puede hacer.",
+      "Vamos a trabajar con cada ataque que os lance. Aparecerá un mensaje en el chat de la pantalla. Leedlo con atención: parece normal, pero tiene algo escondido.",
+      "Cada ataque tiene tres preguntas. Qué intenta conseguir, por dónde entra y qué escudo lo para. Las tenéis resumidas en el panel de la izquierda.",
+      "Paso 1: haced clic en el bloque del flujo donde creéis que hay que proteger. Ojo: la posición importa, el escudo debe estar donde pasa el ataque.",
+      "Paso 2: activad la regla que frena ese ataque. Pulsad «Probar defensa».",
+      "Si funciona, el bloque queda con un escudo verde. Si no, la pantalla os dice si falta la regla, si está en mal sitio o si habéis puesto escudos de más.",
+      "Regla de oro de este taller: el mínimo privilegio. Solo los escudos necesarios. Si ponéis todos los escudos, el agente rechaza hasta los mensajes normales y deja de ser útil.",
+      "Al terminar cada ataque, preguntad: «¿por qué ese escudo y no otro?». Es lo que demuestra que han entendido el ataque, no que hayan acertado por probar."
+    ],
+    "pasosAlumnado": [
+      "Leer el mensaje del chat y detectar qué intenta el atacante.",
+      "Mirar «Por dónde entra» en el análisis del ataque.",
+      "Pulsar sobre el bloque que hay que proteger.",
+      "Activar solo la regla necesaria.",
+      "Pulsar «Probar defensa» y leer el resultado.",
+      "Si falla: cambiar la regla o el bloque, y retirar reglas que sobren."
+    ],
+    "observar": [
+      "Antes de activar nada, identifican por dónde entra el ataque.",
+      "Eligen un bloque que atraviesa el ataque, no uno cualquiera.",
+      "Retiran las reglas innecesarias en lugar de dejarlas todas.",
+      "Saben explicar con sus palabras por qué una regla frena un ataque.",
+      "Si ves a alguien activando todas las reglas, pregúntale qué ocurriría con un mensaje normal."
+    ]
+  },
+  "cierre": {
+    "objetivo": "Que se lleven una idea clara: un agente es útil si tiene un objetivo claro, permisos mínimos y revisión humana.",
+    "explicacion": [
+      "Hemos llegado al final. Hace menos de una hora no sabíais qué era un agente y hoy habéis construido uno que decide, responde y se defiende de engaños.",
+      "Resumimos en tres ideas. Una: un agente es una IA con un objetivo concreto, que sigue instrucciones y puede usar herramientas.",
+      "Dos: sirve para tareas concretas y repetidas, como resumir, organizar información o preparar un borrador. No para todo.",
+      "Tres: para empezar, elegid una tarea, explicad claramente el objetivo, dadle solo los permisos necesarios, probadlo y mejoradlo.",
+      "La regla más importante: no confiéis a ciegas. La IA puede equivocarse y los mensajes pueden esconder órdenes. Comprobad lo importante y no compartáis datos privados.",
+      "Y antes de enviar, borrar, publicar o decidir algo importante, pedid confirmación a una persona. La IA es el copiloto; el piloto sois vosotros.",
+      "Ahora vamos a hacer una ronda rápida. Cada grupo me dice un uso concreto que le daría a un agente, un riesgo y un límite seguro.",
+      "En pantalla tenéis la pregunta final sobre si usaríais agentes en vuestro día a día, y el botón de herramientas por si queréis explorar más en casa con permiso de vuestra familia.",
+      "Gracias por el trabajo de hoy."
+    ],
+    "pasosAlumnado": [
+      "Leer las 3 ideas que se llevan del taller.",
+      "Responder la pregunta final.",
+      "Pensar un uso, un riesgo y un límite seguro para compartirlo.",
+      "Revisar su resumen de logros."
+    ],
+    "observar": [
+      "Dan un uso concreto, no «para todo».",
+      "Nombran un riesgo real (datos privados, engaños, errores).",
+      "Proponen un límite coherente con ese riesgo.",
+      "Si hay tiempo, pide a un voluntario que cuente cómo funciona su flujo con Decisión."
+    ]
+  }
+}

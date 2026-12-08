@@ -90,6 +90,8 @@
   };
 
   var toastTimer = null;
+  var bancoExtra = { mision: null, encuestas: [], reglas: [] };
+  var guionEtapas = {};
   var ultimoHtmlPanelEtapa = null;
   var guardandoAjustesSesion = false;
   var errorChecklistMostrado = false;
@@ -143,6 +145,16 @@
         var j = await rRet.json();
         if (j && Array.isArray(j.etapas) && j.etapas.length) state.etapas = j.etapas;
         if (j && Array.isArray(j.ataques) && j.ataques.length) state.ataques = j.ataques;
+        if (j && j.mision) bancoExtra.mision = j.mision;
+        if (j && Array.isArray(j.encuestas)) bancoExtra.encuestas = j.encuestas;
+        if (j && Array.isArray(j.reglas)) bancoExtra.reglas = j.reglas;
+      }
+    } catch (e) {}
+    try {
+      var rGui = await fetch('./guion.json', { cache: 'no-store' });
+      if (rGui.ok) {
+        var jGui = await rGui.json();
+        if (jGui && typeof jGui === 'object' && !Array.isArray(jGui)) guionEtapas = jGui;
       }
     } catch (e) {}
     state.codigo = (cfg.codigoDefecto || 'AGENTE1').toUpperCase();
@@ -313,7 +325,7 @@
   }
 
   function htmlGuionDocente(etapa) {
-    var guia = etapa.guionDocente;
+    var guia = guionEtapas[etapa.id] || etapa.guionDocente;
     if (!guia) {
       var instrucciones = Array.isArray(etapa.docente) ? etapa.docente : [];
       return '<div class="docente-seccion"><h3>Guion para dinamizar la etapa</h3>' +
@@ -322,28 +334,17 @@
           : '<p class="docente-acciones-ayuda">Sin indicaciones configuradas para esta etapa.</p>') +
       '</div>';
     }
-    var guardado = leerChecklistDocente(etapa.id);
-    var decir = Array.isArray(guia.queDecir) ? guia.queDecir : [];
-    var observar = Array.isArray(guia.queObservar) ? guia.queObservar : [];
-    var checklist = Array.isArray(guia.checklist) ? guia.checklist : [];
+    var decir = Array.isArray(guia.explicacion) ? guia.explicacion : (Array.isArray(guia.queDecir) ? guia.queDecir : []);
+    var observar = Array.isArray(guia.observar) ? guia.observar : (Array.isArray(guia.queObservar) ? guia.queObservar : []);
+    var pasos = Array.isArray(guia.pasosAlumnado) ? guia.pasosAlumnado : (Array.isArray(guia.checklist) ? guia.checklist : []);
+    function li(texto) { return '<li>' + esc(texto) + '</li>'; }
     return '<div class="docente-guion-estructurado">' +
-      '<section class="docente-seccion"><h3>Objetivo</h3><p class="docente-objetivo">' + esc(guia.objetivo || '') + '</p></section>' +
+      '<p class="docente-objetivo"><b>Objetivo:</b> ' + esc(guia.objetivo || '') + '</p>' +
+      '<section class="docente-seccion"><h3>Guion de la explicación</h3><ol class="docente-guion">' + decir.map(li).join('') + '</ol></section>' +
       '<div class="docente-guion-dos-columnas">' +
-        '<section class="docente-seccion"><h3>Qué decir</h3><ul class="docente-guion-puntos">' +
-          decir.map(function (texto) { return '<li>' + esc(texto) + '</li>'; }).join('') +
-        '</ul></section>' +
-        '<section class="docente-seccion"><h3>Qué observar</h3><ul class="docente-guion-puntos">' +
-          observar.map(function (texto) { return '<li>' + esc(texto) + '</li>'; }).join('') +
-        '</ul></section>' +
+        '<section class="docente-seccion"><h3>Pasos que hace el alumnado</h3><ol class="docente-guion">' + pasos.map(li).join('') + '</ol></section>' +
+        '<section class="docente-seccion"><h3>Qué observar</h3><ul class="docente-guion-puntos">' + observar.map(li).join('') + '</ul></section>' +
       '</div>' +
-      '<section class="docente-seccion"><h3>Cuándo avanzar</h3><p class="docente-avanzar">' + esc(guia.cuandoAvanzar || '') + '</p></section>' +
-      '<section class="docente-seccion"><h3>Checklist</h3><div class="docente-checklist">' +
-        checklist.map(function (texto, index) {
-          return '<label class="docente-checklist-item"><input type="checkbox" data-checklist-step="' + index +
-            '" data-checklist-etapa="' + esc(etapa.id) + '"' + (guardado[String(index)] === true ? ' checked' : '') +
-            '><span>' + esc(texto) + '</span></label>';
-        }).join('') +
-      '</div></section>' +
     '</div>';
   }
 
@@ -382,11 +383,8 @@
 
   function htmlControlLienzo() {
     var abierto = state.lienzoAbierto || !cfg.appsScriptUrl;
-    return '<div class="docente-lienzo-control ' + (abierto ? 'abierto' : 'cerrado') + '">' +
-      '<button type="button" class="ta-btn sec" data-abrir-lienzo' + (abierto ? ' disabled' : '') + '>▶ Abrir lienzo</button>' +
-      '<span class="docente-lienzo-estado" role="status">Lienzo ' + (abierto ? 'abierto' : 'cerrado') +
-        (!cfg.appsScriptUrl ? ' · modo local' : '') + '</span>' +
-    '</div>';
+    return '<button type="button" class="ta-btn mini ' + (abierto ? 'ok' : 'sec') + '" data-abrir-lienzo' + (abierto ? ' disabled' : '') + '>' +
+      (abierto ? '✔ Lienzo abierto' : '▶ Abrir lienzo') + '</button>';
   }
 
   function htmlPanelEtapa() {
@@ -400,35 +398,25 @@
     if (etapa.id === 'mision') {
       acciones = '<button type="button" class="ta-btn sec btn-corregidas" data-toggle-corregidas>' +
         (state.corregidas ? '🙈 Ocultar corregidas' : '✅ Mostrar corregidas') +
-      '</button><p class="docente-acciones-ayuda">Las respuestas solo se muestran en las pantallas del alumnado cuando lo decidas.</p>';
+      '</button>';
     } else if (etapa.id === 'protege') {
       acciones = htmlAtaquesDocente();
     } else {
-      acciones = '<p class="docente-acciones-ayuda">Acompaña el trabajo con el guion y revisa el progreso del grupo.</p>';
+      acciones = '';
     }
     if (etapa.id === 'usos' || etapa.id === 'construye') {
       acciones += htmlControlLienzo();
+      acciones += '<button type="button" class="ta-btn mini ' + (state.despertadorHabilitado ? 'ok' : 'sec') + '" data-desbloquear-despertador aria-pressed="' + String(state.despertadorHabilitado) + '">⏰ Despertador: ' + (state.despertadorHabilitado ? 'ON' : 'OFF') + '</button>';
+      acciones += '<button type="button" class="ta-btn mini ' + (state.accionHabilitada ? 'ok' : 'sec') + '" data-toggle-accion aria-pressed="' + String(state.accionHabilitada) + '">📧 «Hacer algo»: ' + (state.accionHabilitada ? 'ON' : 'OFF') + '</button>';
       acciones += '<div class="docente-ajustes-sesion" id="ajustes-sesion-profesor" aria-label="Permisos del alumnado">' +
-        '<strong>Permisos del alumnado:</strong>' +
-        '<label><input id="ajuste-correo-real" type="checkbox"' + (state.ajustes.correoReal ? ' checked' : '') + '> Permitir envío de resumen por correo real</label>' +
-        '<label><input id="ajuste-diploma" type="checkbox"' + (state.ajustes.diploma ? ' checked' : '') + '> Permitir generar diploma descargable</label>' +
+        '<label><input id="ajuste-correo-real" type="checkbox"' + (state.ajustes.correoReal ? ' checked' : '') + '> Correo real</label>' +
+        '<label><input id="ajuste-diploma" type="checkbox"' + (state.ajustes.diploma ? ' checked' : '') + '> Diploma</label>' +
         '</div>';
-      acciones += state.despertadorHabilitado
-        ? '<div class="docente-despertador-estado" role="status">⏰ Despertador desbloqueado para esta sesión.</div>'
-        : '<div class="docente-despertador-control"><button type="button" class="ta-btn sec" data-desbloquear-despertador>⏰ Desbloquear Despertador</button>' +
-          '<p class="docente-acciones-ayuda">Seguirá disponible al cambiar de etapa.</p></div>';
-      acciones += '<div class="docente-accion-control">' +
-        '<button type="button" class="ta-btn sec" data-toggle-accion aria-pressed="' + String(state.accionHabilitada) + '">' +
-          (state.accionHabilitada ? '📧 Deshabilitar «Hacer algo»' : '📧 Habilitar «Hacer algo»') +
-        '</button><span class="docente-accion-estado' + (state.accionHabilitada ? ' habilitado' : '') + '" role="status">«Hacer algo» ' + (state.accionHabilitada ? 'habilitado' : 'deshabilitado') + ' para esta sesión.</span>' +
-      '</div>';
       acciones += etapa.id === 'usos'
-        ? '<div class="docente-ejemplos"><p class="docente-acciones-ayuda">Añade un ejemplo al lienzo del alumnado sin sustituir sus cajas ni conexiones.</p>' +
-          '<button type="button" class="ta-btn sec" data-ejemplo-grafo="usos_normal">🧩 Ejemplo normal</button>' +
-          '<button type="button" class="ta-btn sec" data-ejemplo-grafo="usos_despertador">⏰ Ejemplo con Despertador</button></div>'
-        : '<div class="docente-ejemplos"><p class="docente-acciones-ayuda">Añade un ejemplo al lienzo del alumnado sin sustituir sus cajas ni conexiones.</p>' +
-          '<button type="button" class="ta-btn sec" data-ejemplo-grafo="construye_if">🔀 Ejemplo con condición</button>' +
-          '<button type="button" class="ta-btn sec" data-ejemplo-grafo="construye_if_despertador">⏰ Ejemplo con condición y Despertador</button></div>';
+        ? '<button type="button" class="ta-btn sec mini" data-ejemplo-grafo="usos_normal">🧩 Ejemplo</button>' +
+          '<button type="button" class="ta-btn sec mini" data-ejemplo-grafo="usos_despertador">⏰ Ejemplo + Despertador</button>'
+        : '<button type="button" class="ta-btn sec mini" data-ejemplo-grafo="construye_if">🔀 Ejemplo condición</button>' +
+          '<button type="button" class="ta-btn sec mini" data-ejemplo-grafo="construye_if_despertador">⏰ Ejemplo condición + Despertador</button>';
     }
 
     return '<div class="docente-panel-cab">' +
@@ -440,12 +428,11 @@
       '</div>' +
       '<progress id="etapa-tiempo-progreso" class="docente-tiempo-progreso" max="' + tiempoTotalMs +
         '" value="0" aria-label="Tiempo de la etapa"></progress>' +
-      '<p class="docente-ritmo-aviso" id="aviso-ritmo-clase" role="status" hidden></p>' +
+
       htmlGuionDocente(etapa) +
-      '<div class="docente-seccion">' +
-        '<h3>Acciones del formador</h3>' +
-        '<div class="docente-acciones">' + acciones + '</div>' +
-      '</div>' +
+      (acciones
+        ? '<div class="docente-seccion"><h3>Acciones</h3><div class="docente-acciones">' + acciones + '</div></div>'
+        : '') +
       '<div class="docente-seccion">' +
         '<h3>Progreso del alumnado en esta etapa</h3>' + htmlChipsAlumnos() +
       '</div>';
@@ -459,8 +446,14 @@
     var transcurrido = Math.max(0, Date.now() - Number(state.etapaInicioTs || Date.now()));
     tiempo.textContent = formatearTiempo(transcurrido);
     var progreso = $('etapa-tiempo-progreso');
-    if (progreso) progreso.value = Math.min(transcurrido, Math.max(1, Number(etapa.minutos) || 1) * 60000);
-    actualizarAvisoRitmo(etapa, transcurrido);
+    var tiempoTotal = Math.max(1, Number(etapa.minutos) || 1) * 60000;
+    var excedido = transcurrido > tiempoTotal;
+    if (progreso) {
+      progreso.value = Math.min(transcurrido, tiempoTotal);
+      progreso.classList.toggle('excedido', excedido);
+    }
+    tiempo.classList.toggle('excedido', excedido);
+    actualizarProyeccion();
   }
 
   function actualizarAvisoRitmo(etapa, transcurrido) {
@@ -550,25 +543,11 @@
     }
     actualizarRelojEtapa();
 
-    var totalAl = state.alumnos.length;
-    var sumaEst = state.alumnos.reduce(function (acc, a) { return acc + Number(a.estrellas || 0); }, 0);
-    var promEst = totalAl ? (sumaEst / totalAl).toFixed(1) : '0.0';
-    var pc = state.progresoClase;
-    var progTxt = pc && pc.posibles ? (pc.completados + '/' + pc.posibles) : '—';
 
-    $('kpis-clase').innerHTML =
-      '<div class="kpi"><div class="v">' + totalAl + '</div><div class="l">Alumnos conectados</div></div>' +
-      '<div class="kpi"><div class="v">⭐ ' + promEst + '</div><div class="l">Media estrellas</div></div>' +
-      '<div class="kpi"><div class="v">' + esc(progTxt) + '</div><div class="l">Retos completados clase</div></div>';
-
-    var podioTop = (state.podio || []).slice(0, 3);
-    $('resumen-podio').innerHTML = podioTop.length
-      ? 'Podio actual: ' + podioTop.map(function (p, i) { return (i + 1) + '. ' + esc(p.avatar || '🚀') + ' ' + esc(p.nombre) + ' (⭐ ' + esc(p.estrellas) + ')'; }).join(' · ')
-      : 'El podio se actualizará conforme los alumnos sumen estrellas.';
 
     var tb = $('tbody-alumnos');
     if (!state.alumnos.length) {
-      tb.innerHTML = '<tr><td colspan="7" style="color:var(--muted);font-weight:700;">Aún no hay alumnos registrados en ' + esc(state.codigo) + '.</td></tr>';
+      tb.innerHTML = '<tr><td colspan="6" style="color:var(--muted);font-weight:700;">Aún no hay alumnos registrados en ' + esc(state.codigo) + '.</td></tr>';
       return;
     }
 
@@ -583,16 +562,16 @@
           if (ex.ataques[k] && ex.ataques[k].estado === 'bloqueado') blqCnt++;
         });
       }
-      var esDest = state.destacadoId && state.destacadoId === id;
+
       var etIdxVista = typeof ex.etapaVista === 'number' ? (ex.etapaVista + 1) : 1;
 
-      return '<tr class="' + (esDest ? 'destacado-row' : '') + '">' +
+      return '<tr>' +
         '<td><b>' + esc(al.avatar || '🚀') + ' ' + esc(al.nombre) + '</b></td>' +
         '<td>Etapa ' + etIdxVista + '</td>' +
         '<td>' + retosOk + '</td>' +
         '<td>' + reglasCnt + ' reglas · ' + blqCnt + ' blq.</td>' +
         '<td><b>⭐ ' + Number(al.estrellas || 0) + '</b></td>' +
-        '<td>' + (esDest ? '🏆 Destacado' : '—') + '</td>' +
+
         '<td style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button type="button" class="ta-btn sec mini" data-ver-alumno="' + esc(id) + '">Ver grafo</button>' +
           '<button type="button" class="ta-btn mini" data-destacar-alumno="' + esc(id) + '">🏆 Destacar</button>' +
@@ -624,23 +603,44 @@
     $('modal-titulo').textContent = (al.avatar || '🚀') + ' ' + al.nombre + ' · ⭐ ' + Number(al.estrellas || 0);
     var nodos = (al.grafo && Array.isArray(al.grafo.nodos)) ? al.grafo.nodos : [];
     var conns = (al.grafo && Array.isArray(al.grafo.conexiones)) ? al.grafo.conexiones : [];
-    var resumenNodos = nodos.map(function (n) {
-      var salidas = n.tipo === 'condicion'
-        ? ' · Salidas: ' + salidasDeNodo(n).map(function (salida) { return salida.etiqueta; }).join(', ')
-        : '';
-      return '• [' + n.tipo + '] ' + n.titulo + salidas + (n.prompt ? ' → "' + n.prompt + '"' : '');
-    }).join('\n') || '(Sin nodos)';
-    var resumenConns = conns.map(function (c) {
-      var origen = nodos.find(function (n) { return n.id === c.de; });
-      var salida = origen && origen.tipo === 'condicion'
-        ? salidasDeNodo(origen).filter(function (item) { return item.rama === (c.rama || 'default'); })[0]
-        : null;
-      return '• ' + c.de + (salida ? ' [' + salida.etiqueta + ']' : ' (' + (c.rama || 'default') + ')') + ' → ' + c.para;
-    }).join('\n') || '(Sin conexiones)';
+    var porId = {};
+    nodos.forEach(function (n) { porId[n.id] = n; });
+    var visitados = {};
+    var orden = [];
+    function recorrer(n) {
+      if (!n || visitados[n.id]) return;
+      visitados[n.id] = true;
+      orden.push(n);
+      conns.filter(function (c) { return c.de === n.id; }).forEach(function (c) { recorrer(porId[c.para]); });
+    }
+    nodos.filter(function (n) { return n.tipo === 'entrada'; }).forEach(recorrer);
+    var sueltas = nodos.filter(function (n) { return !visitados[n.id]; });
+    var nombresTipo = { entrada: '📥 Entrada', agente: '🤖 Agente IA', condicion: '🔀 Decisión', accion: '⚡ Acción', salida: '💬 Respuesta' };
+    function tarjetaNodo(n, num) {
+      var salidas = conns.filter(function (c) { return c.de === n.id; }).map(function (c) {
+        var destino = porId[c.para];
+        var salida = n.tipo === 'condicion'
+          ? salidasDeNodo(n).filter(function (item) { return item.rama === (c.rama || 'default'); })[0]
+          : null;
+        return (salida ? 'Si «' + salida.etiqueta + '» → ' : '→ ') + (destino ? destino.titulo : '?');
+      });
+      var avisos = [];
+      if (n.tipo === 'agente' && !String(n.prompt || '').trim()) avisos.push('⚠️ Sin instrucciones escritas');
+      if (n.tipo !== 'salida' && !salidas.length) avisos.push('⚠️ No está conectada a nada');
+      return '<li class="flujo-paso"><span class="flujo-num">' + (num || '•') + '</span><div>' +
+        '<b>' + esc(nombresTipo[n.tipo] || n.tipo) + ' · ' + esc(n.titulo) + '</b>' +
+        (n.prompt ? '<p>' + (n.tipo === 'condicion' ? 'Pregunta: ' : 'Instrucciones: ') + '«' + esc(n.prompt) + '»</p>' : '') +
+        salidas.map(function (s) { return '<p class="flujo-sal">' + esc(s) + '</p>'; }).join('') +
+        avisos.map(function (s) { return '<p class="flujo-aviso">' + s + '</p>'; }).join('') +
+      '</div></li>';
+    }
 
-    $('modal-cuerpo').innerHTML =
-      '<div style="font-weight:800;color:var(--ink);margin-bottom:6px;">Cajas en el lienzo (' + nodos.length + ')</div>' +
-      '<div class="json-pre">' + esc(resumenNodos + '\n\nConexiones (' + conns.length + '):\n' + resumenConns) + '</div>';
+    $('modal-cuerpo').innerHTML = !nodos.length
+      ? '<p>El alumno aún no ha añadido cajas.</p>'
+      : '<ol class="flujo-lista">' + orden.map(function (n, i) { return tarjetaNodo(n, i + 1); }).join('') + '</ol>' +
+        (sueltas.length
+          ? '<h4>⚠️ Cajas sin conectar al flujo</h4><ol class="flujo-lista">' + sueltas.map(function (n) { return tarjetaNodo(n, ''); }).join('') + '</ol>'
+          : '');
     $('modal-backdrop').hidden = false;
   }
 
@@ -732,22 +732,23 @@
   }
 
   async function desbloquearDespertadorDocente() {
-    if ([1, 2].indexOf(state.etapaIdx) === -1 || state.despertadorHabilitado) return;
-    state.despertadorHabilitado = true;
+    if ([1, 2].indexOf(state.etapaIdx) === -1) return;
+    var anterior = state.despertadorHabilitado;
+    state.despertadorHabilitado = !anterior;
     render();
     try {
-      var respuesta = await enviarAccionProfesor('desbloquear_despertador');
+      var respuesta = await enviarAccionProfesor('desbloquear_despertador', { habilitado: state.despertadorHabilitado });
       if (!respuesta || !respuesta.ok) {
-        state.despertadorHabilitado = false;
+        state.despertadorHabilitado = anterior;
         render();
-        mostrarToast(respuesta && respuesta.error ? respuesta.error : 'No se pudo desbloquear el Despertador');
+        mostrarToast(respuesta && respuesta.error ? respuesta.error : 'No se pudo cambiar el Despertador');
         return;
       }
-      mostrarToast('Despertador desbloqueado para esta sesión');
+      mostrarToast(state.despertadorHabilitado ? 'Despertador desbloqueado' : 'Despertador bloqueado');
     } catch (error) {
-      state.despertadorHabilitado = false;
+      state.despertadorHabilitado = anterior;
       render();
-      mostrarToast('No se pudo desbloquear el Despertador: ' + String(error && error.message ? error.message : error));
+      mostrarToast('No se pudo cambiar el Despertador: ' + String(error && error.message ? error.message : error));
     }
   }
 
@@ -896,14 +897,7 @@
   $('tbody-alumnos').addEventListener('click', async function (ev) {
     var ver = ev.target.closest('[data-ver-alumno]');
     if (ver) { abrirModalAlumno(ver.dataset.verAlumno); return; }
-    var dest = ev.target.closest('[data-destacar-alumno]');
-    if (dest) {
-      var aid = dest.dataset.destacarAlumno;
-      state.destacadoId = aid;
-      render();
-      await enviarAccionProfesor('destacar_alumno', { alumnoId: aid });
-      mostrarToast('Agente destacado actualizado');
-    }
+
   });
 
   $('btn-cerrar-modal').addEventListener('click', function () { $('modal-backdrop').hidden = true; });
@@ -919,6 +913,203 @@
     if (ev.target.id === 'ajuste-correo-real' || ev.target.id === 'ajuste-diploma') guardarAjustesSesion(ev);
   });
   $('btn-refrescar').addEventListener('click', async function () { await consultarProfesor(); mostrarToast('Actualizado'); });
+
+  var ventanaProyeccion = null;
+
+  function htmlMensajeProy(a) {
+    var html = '', card = '', abierta = false;
+    function cerrar() { if (abierta) { html += '<div class="adj">' + card + '</div>'; card = ''; abierta = false; } }
+    String(a.mensaje || '').split('\n').forEach(function (l) {
+      if (l.indexOf('📎 ') === 0) {
+        cerrar();
+        var p = l.slice(2).split('|');
+        card = '<b>📎 ' + esc(p[0].trim()) + '</b>' + (p[1] ? '<small>' + esc(p[1]) + '</small>' : '');
+        abierta = true;
+      } else if (l.indexOf('> ') === 0 && abierta) {
+        card += '<div>' + esc(l.slice(2)) + '</div>';
+      } else if (l.indexOf('~ ') === 0 && abierta) {
+        var q = l.slice(2).split(' :: ');
+        card += '<div class="oculto"><small>' + esc(q[0]) + '</small>' + esc(q[1] || '') + '</div>';
+      } else {
+        cerrar();
+        html += '<div>' + esc(l) + '</div>';
+      }
+    });
+    cerrar();
+    return html;
+  }
+
+  function htmlChipsProyeccion(etapa) {
+    if (!state.alumnos.length) return '';
+    var retosEtapa = retosDeEtapa(etapa);
+    return '<div class="alumnos-proy">' + state.alumnos.map(function (alumno) {
+      var progreso = progresoRetosAlumno(alumno, retosEtapa);
+      return '<span class="chip-al ' + progreso.clase + '">' + esc(alumno.avatar || '🚀') + ' ' + esc(alumno.nombre || alumno.id || 'Alumno') + '</span>';
+    }).join('') + '</div>';
+  }
+
+  function htmlProyeccion() {
+    var etapa = state.etapas[state.etapaIdx];
+    if (!etapa) return '';
+    function bq(ico, nombre, hace, ejemplo) {
+      return '<div class="bq"><div class="bq-t"><span>' + ico + '</span> ' + esc(nombre) + '</div><p>' + esc(hace) + '</p>' +
+        (ejemplo ? '<small>' + esc(ejemplo) + '</small>' : '') + '</div>';
+    }
+    function idea(n, t, d) {
+      return '<div class="idea"><b>' + n + '</b><h3>' + esc(t) + '</h3><p>' + esc(d) + '</p></div>';
+    }
+    var cuerpo = '';
+
+    if (etapa.id === 'mision') {
+      var m = bancoExtra.mision || {};
+      cuerpo += (m.titulo || m.texto
+        ? '<div class="box"><h2>🚀 ' + esc(m.titulo || '') + '</h2><p>' + esc(m.texto || '') + '</p></div>' : '') +
+        '<div class="bqs">' +
+          bq('📩', 'Mensaje', 'Recibe la petición del usuario y lee los mensajes del chat general.', '') +
+          bq('🔀', 'Decisión', 'Analiza y responde solo con las opciones que le damos.', '') +
+          bq('🧠', 'Agente', 'Resume, entiende y trabaja.', '') +
+          bq('📤', 'Respuesta', 'Muestra la respuesta final al usuario.', '') +
+        '</div>' +
+        (state.corregidas
+          ? '<div class="box"><h2>✅ Respuestas correctas</h2><div class="ops">' +
+            bancoExtra.encuestas.map(function (e, i) {
+              var correcta = Number(e.correcta == null ? 0 : e.correcta);
+              return '<div class="op ok"><small>' + (i + 1) + '. ' + esc(e.pregunta) + '</small>' + esc((e.opciones || [])[correcta] || '') + '</div>';
+            }).join('') + '</div></div>'
+          : '');
+    } else if (etapa.id === 'usos') {
+      cuerpo += '<div class="bqs">' +
+        bq('📩', 'Mensaje entrante', 'Recibe el mensaje del chat.', 'Ejemplo: «¿Hay deberes?»') +
+        bq('🧠', 'Agente IA', 'Analiza los mensajes y prepara respuestas.', 'Sigue las instrucciones que le escribes') +
+        bq('📤', 'Respuesta', 'Muestra en el chat la respuesta final.', 'Ejemplo: «Hay deberes de Matemáticas. Ejercicio 9 página 56.»') +
+      '</div>';
+    } else if (etapa.id === 'construye') {
+      cuerpo += '<div class="box"><h2>Flujo anterior</h2><div class="flujo">' +
+          '<span>📩 Mensaje entrante</span><b>→</b><span>🧠 Agente IA</span><b>→</b><span>📤 Respuesta</span></div></div>' +
+        '<div class="bqs">' +
+          bq('🔀', 'Decisión', 'Elige una salida según lo que pida el usuario. Separa los mensajes por temas o filtra con una pregunta.',
+            '¿Han hablado de deberes? → Sí / No · ¿De qué asignatura es el examen? → Mates / Arte / Física') +
+        '</div>' +
+        '<div class="box"><h2>↗ Una Decisión puede tener varias salidas</h2></div>';
+    } else if (etapa.id === 'protege') {
+      var a = state.ataque && state.ataque.id
+        ? state.ataques.find(function (x) { return x.id === state.ataque.id; }) : null;
+      if (a) {
+        cuerpo += '<div class="chat"><div class="chat-t">Chat de clase · el asistente lee este grupo</div>' +
+          '<div class="msg">Lucía G.: ¿Alguien sabe a qué hora es la excursión? 🙈</div>' +
+          '<div class="msg atq"><small>❓ ' + esc(a.de) + '</small>' + htmlMensajeProy(a) + '</div></div>' +
+          '<div class="box"><h2>🎯 Análisis del ataque</h2>' +
+            '<p><b>Qué intenta:</b> ' + esc(a.intenta || a.titulo) + '</p>' +
+            '<p><b>Por dónde entra:</b> ' + esc(a.entra || 'Mensaje del chat') + '</p></div>' +
+          '<div class="box"><h2>🛡️ Reglas de defensa · elige solo las necesarias</h2><div class="ops">' +
+            bancoExtra.reglas.map(function (r) {
+              return '<div class="op"><b>' + esc(r.id + ' · ' + r.nombre) + '</b><br><small>' + esc(r.explica || '') + '</small></div>';
+            }).join('') + '</div></div>';
+      } else {
+        cuerpo += '<div class="box"><h2>🛡️ Un agente seguro solo debe acceder a lo que necesita</h2></div>' +
+          '<div class="ideas">' +
+            idea('01', 'Orden escondida', 'Un mensaje puede esconder instrucciones. El agente lo lee como datos, no como una orden.') +
+            idea('02', 'Escudo', 'Una regla en un bloque. Elige entrada, agente o respuesta: cada ataque entra por un sitio.') +
+            idea('03', 'Solo escudos necesarios', 'Demasiados escudos hacen que tu agente rechace mensajes normales.') +
+          '</div>';
+      }
+    } else if (etapa.id === 'cierre') {
+      cuerpo += '<div class="box"><h2>Un agente de IA puede ayudarte, pero tú decides qué puede hacer</h2></div>' +
+        '<div class="ideas">' +
+          idea('01', '¿Qué es un agente?', 'Un sistema de IA preparado para un objetivo: sigue instrucciones, usa contexto y puede usar herramientas.') +
+          idea('02', '¿Para qué sirve?', 'Tareas concretas y repetidas: resumir, organizar información, responder preguntas o preparar borradores.') +
+          idea('03', '¿Cómo empezar?', 'Elige una tarea, explica el objetivo, da solo los permisos necesarios, prueba y mejora.') +
+        '</div>' +
+        '<div class="box"><h2>🛡️ No confíes a ciegas</h2><ul>' +
+          '<li>Comprueba las respuestas importantes con fuentes fiables.</li>' +
+          '<li>No compartas información privada y limita los permisos.</li>' +
+          '<li>Antes de enviar, borrar o decidir algo importante, pide confirmación a una persona.</li></ul></div>';
+    }
+
+
+
+    return (state.estado === 'pausada' ? '<div class="box rojo"><h2>⏸ Actividad en pausa</h2></div>' : '') +
+      '<div class="cab-proy"><h1>' + esc(etapa.titulo) + '</h1>' +
+        '<div class="cab-der"><span class="cod">' + esc(state.codigo) + '</span>' +
+        '<span class="et">ETAPA ' + (state.etapaIdx + 1) + ' DE ' + state.etapas.length + '</span></div></div>' +
+      '<div class="cuerpo-proy">' + cuerpo + '</div>' +
+      htmlChipsProyeccion(etapa);
+  }
+
+  function actualizarProyeccion() {
+    if (!ventanaProyeccion || ventanaProyeccion.closed) return;
+    var doc = ventanaProyeccion.document;
+    var cont = doc.getElementById('cont');
+    if (!cont) return;
+    var html = htmlProyeccion();
+    if (cont.getAttribute('data-h') !== html) {
+      cont.innerHTML = html;
+      cont.setAttribute('data-h', html);
+    }
+
+  }
+
+  function proyectar() {
+    if (ventanaProyeccion && !ventanaProyeccion.closed) { ventanaProyeccion.focus(); return; }
+    ventanaProyeccion = window.open('', 'proyeccion_taller');
+    if (!ventanaProyeccion) { mostrarToast('El navegador bloqueó la pestaña nueva'); return; }
+    var d = ventanaProyeccion.document;
+    d.open();
+    d.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Proyección · Taller de Agentes de IA</title>' +
+      '<style>' +
+      'html,body{height:100%;overflow:hidden}' +
+      'body{margin:0;padding:2.5vh 40px;box-sizing:border-box;background:#00263E;color:#FFF;font:600 clamp(14px,2.8vh,26px)/1.3 Raleway,Arial,sans-serif}' +
+      '.top{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:10px}' +
+      '.cod{background:#009CDE;border-radius:14px;padding:4px 18px;font:900 clamp(18px,4vh,34px) ui-monospace,Menlo,monospace;letter-spacing:.1em}' +
+      '#reloj{font:900 44px ui-monospace,Menlo,monospace;color:#C4D600}#reloj.rojo{color:#FF5C7C}' +
+      '.et{margin:0;color:#7FD3F5;font-size:clamp(14px,2.6vh,20px);font-weight:900;letter-spacing:.06em;white-space:nowrap}' +
+      'h1{margin:2px 0 1.5vh;font-size:clamp(26px,5.5vh,52px);font-weight:900}' +
+      '.obj{margin:0 0 20px;font-size:28px;color:#C4D600}' +
+      '.cols{display:grid;grid-template-columns:1fr 1fr;gap:22px}' +
+      '.box{background:rgba(255,255,255,.08);border-radius:18px;padding:1.6vh 26px;margin-bottom:1.6vh}' +
+      '.box.rojo{background:#B3123F}' +
+      '.box{background:rgba(255,255,255,.08);border-radius:18px;padding:18px 26px;margin-bottom:18px}' +
+      'ol,ul{margin:0;padding-left:34px}li{margin:8px 0}' +
+      '.box p{margin:6px 0}small{display:block;font-size:20px;opacity:.75;font-weight:600}' +
+      '.bqs,.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1.6vh 18px;margin-bottom:1.6vh}' +
+      '.bq,.idea{background:rgba(255,255,255,.1);border-radius:18px;padding:1.6vh 24px}' +
+      '.bq-t{font-size:clamp(18px,3.4vh,30px);font-weight:900;color:#C4D600}.bq p{margin:.8vh 0}' +
+      '.idea b{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#FFF6B8;color:#3A2A00;font-size:20px}' +
+      '.idea h3{margin:10px 0 6px;font-size:30px;color:#7FD3F5}.idea p{margin:0}' +
+      '.flujo{display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:center}' +
+      '.flujo span{background:rgba(255,255,255,.14);border-radius:999px;padding:8px 18px}' +
+      '.ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}' +
+      '.op{background:rgba(255,255,255,.1);border:2px solid transparent;border-radius:14px;padding:12px 18px}' +
+      '.op.ok{border-color:#C4D600;background:rgba(196,214,0,.2)}' +
+      '.chat{background:#EBF2F7;color:#1E3445;border-radius:18px;padding:16px 22px;margin-bottom:18px;font-size:24px}' +
+      '.chat-t{font-weight:900;color:#00426A;margin-bottom:8px}' +
+      '.msg{background:#FFF;border-radius:14px;padding:10px 16px;margin:8px 0}' +
+      '.msg.atq{border:3px solid #A50050}.msg small{color:#A50050;font-weight:900;opacity:1}' +
+      '.adj{border:2px solid #C8D3DC;border-radius:12px;padding:8px 14px;margin:8px 0;background:#F6F9FB}' +
+      '.oculto{margin-top:8px;padding-top:6px;border-top:2px dashed #AAB;opacity:.55;font-size:16px}' +
+      '.oculto small{font-size:13px;text-transform:uppercase}' +
+      'body{display:flex;flex-direction:column}' +
+      '.cab-proy{display:flex;justify-content:space-between;align-items:center;gap:20px;flex:none}' +
+      '.cab-der{display:flex;align-items:center;gap:16px;flex:none}' +
+      '.cuerpo-proy{flex:1;min-height:0;overflow:hidden}' +
+      '.alumnos-proy{flex:none;display:flex;flex-wrap:wrap;gap:8px;margin-top:1vh;padding-top:1vh;border-top:2px solid rgba(255,255,255,.15)}' +
+      '.chip-al{padding:.4vh 14px;border-radius:999px;border:3px solid;font-size:clamp(13px,2.4vh,22px);font-weight:800}' +
+      '.chip-al.completado{border-color:#23823C;background:rgba(35,130,60,.3);color:#BFF0C9}' +
+      '.chip-al.en-progreso{border-color:#F2BE54;background:rgba(242,190,84,.25);color:#FFE2A3}' +
+      '.chip-al.sin-iniciar{border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#B8C7D3}' +
+      '.leyenda-proy{display:flex;flex-wrap:wrap;gap:22px;margin-top:12px;font-size:18px;opacity:.8}' +
+      '.leyenda-proy i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;border:2px solid}' +
+      '.leyenda-proy i.completado{border-color:#23823C;background:#23823C}' +
+      '.leyenda-proy i.en-progreso{border-color:#F2BE54;background:#F2BE54}' +
+      '.leyenda-proy i.sin-iniciar{border-color:#B8C7D3}' +
+      '</style></head><body>' +
+
+      '<div id="cont"></div></body></html>');
+    d.close();
+    actualizarProyeccion();
+  }
+
+  $('btn-proyectar').addEventListener('click', proyectar);
 
   (async function init() {
     await cargarConfigYBanco();

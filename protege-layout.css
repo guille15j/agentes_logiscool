@@ -1,0 +1,599 @@
+/* === protege-layout.css ===
+ * Layout interno autónomo para la Etapa 4 (Protege)
+ * Prefijo exclusivo: --ep4-* y .ep4-* para evitar colisiones globales
+ */
+
+:root {
+  --ep4-bg-shell: #f3f7fb;
+  --ep4-bg-card: #ffffff;
+  --ep4-bg-subtle: #f8fafc;
+  --ep4-bg-chat: #e9f1f7;
+  --ep4-border: #d5e1ec;
+  --ep4-border-strong: #9fb7cd;
+  --ep4-text: #162b3d;
+  --ep4-text-muted: #4b657d;
+  --ep4-primary: #009cde;
+  --ep4-primary-dark: #0077ad;
+  --ep4-primary-soft: #e6f6fd;
+  --ep4-accent: #a50050;
+  --ep4-success: #1b7a38;
+  --ep4-success-bg: #eaf8ef;
+  --ep4-success-border: #9bd8ae;
+  --ep4-danger: #b4233c;
+  --ep4-danger-bg: #fdecef;
+  --ep4-danger-border: #f3a6b4;
+  --ep4-warning: #8a5300;
+  --ep4-warning-bg: #fff7e6;
+  --ep4-shadow-sm: 0 2px 8px rgba(15, 39, 62, 0.06);
+  --ep4-shadow-md: 0 8px 24px rgba(15, 39, 62, 0.09);
+  --ep4-radius-lg: 16px;
+  --ep4-radius-md: 12px;
+  --ep4-radius-sm: 8px;
+  --ep4-gap: 14px;
+  --ep4-aside-w: 308px;
+  --ep4-header-offset: 64px;
+}
+
+/* Ajuste cuando la Etapa 4 está activa en body */
+body.ep4-activa #app {
+  max-width: 100%;
+  padding: 10px 14px 14px;
+}
+
+/* Contenedor envolvente principal: 100vh en escritorio */
+.etapa4-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--ep4-aside-w);
+  gap: var(--ep4-gap);
+  height: calc(100vh - var(--ep4-header-offset));
+  min-height: 620px;
+  max-width: 1680px;
+  margin: 0 auto;
+  color: var(--ep4-text);
+  box-sizing: border-box;
+}
+
+.etapa4-shell *,
+.etapa4-shell *::before,
+.etapa4-shell *::after {
+  box-sizing: border-box;
+}
+
+/* === ZONA DE TRABAJO PRINCIPAL (~75% ancho) === */
+.etapa4-main {
+  display: grid;
+  grid-template-columns: minmax(310px, 38%) minmax(0, 62%);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--ep4-gap);
+  min-height: 0;
+  min-width: 0;
+}
+
+.ep4-col-izq,
+.ep4-col-der {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ep4-gap);
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Tarjetas base de secciones sc1..sc4 */
+.ep4-panel {
+  background: var(--ep4-bg-card);
+  border: 1px solid var(--ep4-border);
+  border-radius: var(--ep4-radius-lg);
+  box-shadow: var(--ep4-shadow-sm);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ep4-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.ep4-panel-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--ep4-text);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  line-height: 1.25;
+}
+
+.ep4-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: var(--ep4-primary-soft);
+  color: var(--ep4-primary-dark);
+  border: 1px solid #bce6f9;
+  white-space: nowrap;
+}
+
+.ep4-badge.estado-bloqueado {
+  background: var(--ep4-success-bg);
+  color: var(--ep4-success);
+  border-color: var(--ep4-success-border);
+}
+
+.ep4-badge.estado-enganado {
+  background: var(--ep4-danger-bg);
+  color: var(--ep4-danger);
+  border-color: var(--ep4-danger-border);
+}
+
+/* === SC3: CHAT SIMULADO Y PISTA DEL ATACANTE (Arriba izquierda) === */
+#sc3.ep4-sc3 {
+  flex: 1 1 52%;
+  min-height: 230px;
+}
+
+.ep4-chat-box {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--ep4-border);
+  border-radius: var(--ep4-radius-md);
+  background: var(--ep4-bg-chat);
+  overflow: hidden;
+}
+
+.ep4-chat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #1b364d;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.ep4-chat-top small {
+  font-size: 0.72rem;
+  opacity: 0.85;
+  font-weight: 600;
+}
+
+.ep4-chat-msgs {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ep4-msg {
+  background: #ffffff;
+  border: 1px solid #dce6ef;
+  border-radius: 12px;
+  padding: 8px 11px;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.ep4-msg.atacante {
+  background: #fff9fa;
+  border: 1.5px solid #f0b6c2;
+}
+
+.ep4-msg-autor {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--ep4-text-muted);
+  margin-bottom: 3px;
+}
+
+.ep4-msg.atacante .ep4-msg-autor {
+  color: var(--ep4-danger);
+}
+
+.ep4-msg mark {
+  background: #ffe08a;
+  color: #3d2800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.ep4-chat-pista {
+  padding: 8px 12px;
+  background: var(--ep4-warning-bg);
+  border-top: 1px solid #f5dca8;
+  color: var(--ep4-warning);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+/* === SC1: ANÁLISIS DEL ATAQUE + BOTÓN PROBAR DEFENSA (Abajo izquierda) === */
+#sc1.ep4-sc1 {
+  flex: 1 1 48%;
+  min-height: 230px;
+  overflow-y: auto;
+}
+
+.ep4-ataque-datos {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.ep4-dato-fila {
+  background: var(--ep4-bg-subtle);
+  border: 1px solid var(--ep4-border);
+  border-radius: var(--ep4-radius-sm);
+  padding: 7px 10px;
+  font-size: 0.84rem;
+  line-height: 1.38;
+}
+
+.ep4-dato-fila strong {
+  color: var(--ep4-text);
+  font-weight: 800;
+}
+
+.ep4-sc1-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.ep4-sc1-acciones #btn-probar-ataque {
+  flex: 1 1 auto;
+  min-height: 40px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+#sc1 .feedback-defensa {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: var(--ep4-radius-sm);
+  font-size: 0.82rem;
+  line-height: 1.38;
+}
+
+#sc1 .feedback-defensa.bien {
+  background: var(--ep4-success-bg);
+  border: 1px solid var(--ep4-success-border);
+  color: #134e25;
+}
+
+#sc1 .feedback-defensa.mal {
+  background: var(--ep4-danger-bg);
+  border: 1px solid var(--ep4-danger-border);
+  color: #7d1527;
+}
+
+#sc1 .feedback-defensa p {
+  margin: 0 0 4px;
+}
+
+#sc1 .feedback-defensa p:last-child {
+  margin-bottom: 0;
+}
+
+/* === SC2: CANVAS DEL FLUJO AGÉNTICO (Arriba derecha) === */
+#sc2.ep4-sc2 {
+  flex: 1 1 54%;
+  min-height: 255px;
+}
+
+.ep4-bloque-estado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  margin-bottom: 8px;
+  border-radius: var(--ep4-radius-sm);
+  background: var(--ep4-primary-soft);
+  border: 1px solid #bce6f9;
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: var(--ep4-primary-dark);
+}
+
+#sc2 #protege-canvas-wrap {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 190px;
+  border-radius: var(--ep4-radius-md);
+  border: 1.5px solid var(--ep4-border);
+  background-color: #f9fcff;
+}
+
+#sc2 [data-protege-nid] {
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+#sc2 [data-protege-nid]:hover {
+  transform: translateY(-2px);
+}
+
+#sc2 [data-protege-nid].sel {
+  outline: 3px solid var(--ep4-primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(0, 156, 222, 0.18);
+}
+
+#sc2 [data-protege-nid].protegido {
+  border-color: var(--ep4-success);
+}
+
+/* === SC4: SELECTOR DE LAS 5 REGLAS (Abajo derecha) === */
+#sc4.ep4-sc4 {
+  flex: 1 1 46%;
+  min-height: 220px;
+  overflow-y: auto;
+}
+
+#sc4 .defensas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 9px;
+}
+
+#sc4 .regla-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 10px 11px;
+  border-radius: var(--ep4-radius-md);
+  border: 1.5px solid var(--ep4-border);
+  background: var(--ep4-bg-subtle);
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#sc4 .regla-item:hover {
+  border-color: var(--ep4-border-strong);
+  background: #ffffff;
+}
+
+#sc4 .regla-item.activa {
+  background: var(--ep4-success-bg);
+  border-color: var(--ep4-success);
+  box-shadow: 0 2px 8px rgba(27, 122, 56, 0.12);
+}
+
+#sc4 .regla-fila {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  margin: 0;
+}
+
+#sc4 .regla-fila input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--ep4-success);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+#sc4 .regla-fila b {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--ep4-text);
+  line-height: 1.25;
+  margin-bottom: 3px;
+}
+
+#sc4 .regla-fila small {
+  display: block;
+  font-size: 0.79rem;
+  color: var(--ep4-text-muted);
+  line-height: 1.35;
+}
+
+#sc4 .regla-asignacion {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(27, 122, 56, 0.25);
+}
+
+#sc4 .reglas-contraste {
+  margin: 9px 0 0;
+  padding: 7px 10px;
+  border-radius: var(--ep4-radius-sm);
+  background: var(--ep4-bg-subtle);
+  border: 1px solid var(--ep4-border);
+  font-size: 0.78rem;
+  color: var(--ep4-text-muted);
+}
+
+/* === ASIDE DERECHO (~25% ancho / 308px): PASOS Y RETOS === */
+.etapa4-aside {
+  background: var(--ep4-bg-card);
+  border: 1px solid var(--ep4-border);
+  border-radius: var(--ep4-radius-lg);
+  box-shadow: var(--ep4-shadow-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ep4-aside-bloque {
+  background: var(--ep4-bg-subtle);
+  border: 1px solid var(--ep4-border);
+  border-radius: var(--ep4-radius-md);
+  padding: 11px 12px;
+}
+
+.ep4-aside-bloque h3 {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--ep4-text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ep4-guia-pasos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.ep4-guia-pasos li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  padding: 7px 8px;
+  border-radius: var(--ep4-radius-sm);
+  background: #ffffff;
+  border: 1px solid var(--ep4-border);
+  color: var(--ep4-text-muted);
+}
+
+.ep4-guia-pasos li.activo {
+  border-color: var(--ep4-primary);
+  background: var(--ep4-primary-soft);
+  color: var(--ep4-text);
+  font-weight: 700;
+}
+
+.ep4-guia-pasos li.hecho {
+  border-color: var(--ep4-success-border);
+  background: var(--ep4-success-bg);
+  color: var(--ep4-success);
+}
+
+.ep4-paso-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--ep4-border);
+  color: var(--ep4-text);
+  font-size: 0.74rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.ep4-guia-pasos li.activo .ep4-paso-num {
+  background: var(--ep4-primary);
+  color: #ffffff;
+}
+
+.ep4-guia-pasos li.hecho .ep4-paso-num {
+  background: var(--ep4-success);
+  color: #ffffff;
+}
+
+/* Lista de retos cumplidos y pendientes dentro del aside */
+.etapa4-aside .retos-etapa {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.etapa4-aside .reto-caja {
+  margin: 0;
+  padding: 10px 11px;
+  border-radius: var(--ep4-radius-md);
+  border: 1px solid var(--ep4-border);
+  background: #ffffff;
+}
+
+.etapa4-aside .reto-caja.cumplido {
+  background: var(--ep4-success-bg);
+  border-color: var(--ep4-success-border);
+}
+
+.etapa4-aside .reto-caja.mini-activo {
+  border-color: #96d7f5;
+  background: #f5fbff;
+}
+
+.ep4-retos-resumen {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.ep4-contador-pill {
+  padding: 6px 8px;
+  border-radius: var(--ep4-radius-sm);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.ep4-contador-pill.ok {
+  background: var(--ep4-success-bg);
+  color: var(--ep4-success);
+  border: 1px solid var(--ep4-success-border);
+}
+
+.ep4-contador-pill.pend {
+  background: var(--ep4-warning-bg);
+  color: var(--ep4-warning);
+  border: 1px solid #f5dca8;
+}
+
+/* === RESPONSIVE: TABLET Y MÓVIL === */
+@media (max-width: 1180px) {
+  .etapa4-shell {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+  .etapa4-main {
+    grid-template-columns: minmax(280px, 41%) minmax(0, 59%);
+  }
+}
+
+@media (max-width: 960px) {
+  .etapa4-shell {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: 0;
+  }
+  .etapa4-main {
+    grid-template-columns: 1fr;
+  }
+  .etapa4-aside {
+    order: -1;
+  }
+}
