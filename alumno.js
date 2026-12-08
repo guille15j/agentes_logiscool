@@ -3010,24 +3010,30 @@ var CLAUDE_LOGO_SVG =
             '<div class="pc-cab"><h3>Chats de prueba</h3><button type="button" class="btn-pasos-flujo" id="btn-toggle-pasos" aria-pressed="' + String(!!ui.pasosFlujoVisibles) + '">' +
               (ui.pasosFlujoVisibles ? 'Ocultar pasos' : 'Mostrar pasos') + '</button></div>' +
             '<div class="pc-body"><div class="movil" id="movil">' +
+              '<div class="movil-status" aria-hidden="true">' +
+                '<span id="movil-hora">' + horaAhora() + '</span><span class="movil-notch"></span>' +
+                '<span class="movil-status-ico"><span class="material-symbols-rounded">signal_cellular_alt</span><span class="material-symbols-rounded">wifi</span><span class="material-symbols-rounded">battery_full</span></span>' +
+              '</div>' +
               '<div class="movil-top">' +
-                '<button type="button" class="movil-back" id="btn-movil-back" hidden aria-label="Volver">←</button>' +
-                '<span class="v2-movil-titulo" id="movil-titulo">Chats</span>' +
+                '<button type="button" class="movil-back" id="btn-movil-back" hidden aria-label="Volver"><span class="material-symbols-rounded">arrow_back</span></button>' +
+                '<span class="movil-av" id="movil-av" hidden><span class="material-symbols-rounded">smart_toy</span></span>' +
+                '<span class="movil-tit"><span class="v2-movil-titulo" id="movil-titulo">Chats</span><small id="movil-sub"></small></span>' +
               '</div>' +
               '<div class="movil-notificacion" id="movil-notificacion" role="region" aria-label="Notificación móvil" hidden></div>' +
 
               '<div class="movil-vista" data-vista="inbox">' +
                 '<div class="movil-inbox">' +
+                  '<div class="movil-busca" aria-hidden="true"><span class="material-symbols-rounded">search</span>Preguntar o buscar</div>' +
                   '<div class="movil-fila" data-movil-ir="grupo">' +
-                    '<span class="av">👥</span><span class="nom">Chat de clase<small class="prev">Profe Marta: ¡Enhorabuena por el trabajo de hoy!</small></span>' +
-                    '<span class="hora-f">14:45</span><span class="badge">300</span>' +
+                    '<span class="av"><span class="material-symbols-rounded">groups</span></span><span class="nom"><b>Chat de clase</b><small class="prev">Profe Marta: ¡Enhorabuena por el trabajo de hoy!</small></span>' +
+                    '<span class="meta"><span class="hora-f">14:45</span><span class="badge">300</span></span>' +
                   '</div>' +
                   '<div class="movil-fila" data-movil-ir="agente">' +
-                    '<span class="av">🤖</span><span class="nom">Asistente IA<small class="prev">Resumen listo ✅</small></span>' +
-                    '<span class="hora-f">08:59</span>' +
+                    '<span class="av"><span class="material-symbols-rounded">smart_toy</span></span><span class="nom"><b>Asistente IA</b><small class="prev"><span class="material-symbols-rounded tick">done_all</span> Resumen listo</small></span>' +
+                    '<span class="meta"><span class="hora-f">08:59</span></span>' +
                   '</div>' +
-                  '<div class="movil-fila muda"><span class="av">📐</span><span class="nom">Mates 2ºB<small class="prev">Profe: mañana control de ecuaciones</small></span><span class="hora-f">Ayer</span></div>' +
-                  '<div class="movil-fila muda"><span class="av">🏀</span><span class="nom">Equipo de baloncesto<small class="prev">Entreno a las 17:30 💪</small></span><span class="hora-f">Ayer</span></div>' +
+                  '<div class="movil-fila muda"><span class="av"><span class="material-symbols-rounded">calculate</span></span><span class="nom"><b>Mates 2ºB</b><small class="prev">Profe: mañana control de ecuaciones</small></span><span class="meta"><span class="hora-f">Ayer</span></span></div>' +
+                  '<div class="movil-fila muda"><span class="av"><span class="material-symbols-rounded">sports_basketball</span></span><span class="nom"><b>Equipo de baloncesto</b><small class="prev">Entreno a las 17:30</small></span><span class="meta"><span class="hora-f">Ayer</span></span></div>' +
                 '</div>' +
               '</div>' +
 
@@ -3044,11 +3050,14 @@ var CLAUDE_LOGO_SVG =
                   '<div class="chips-chat-grid" id="chips-chat">' + CONSULTAS_CHAT_MISION.map(function (c) { return '<button type="button" class="chip" data-chip="' + esc(c.mensaje) + '">' + esc(c.etiqueta) + '</button>'; }).join('') + '</div>' +
                 '</div>' +
                 '<form class="movil-form" id="form-chat">' +
-                  '<button type="button" class="ta-btn sec mini" id="btn-chips-overlay" aria-expanded="' + Boolean(ui.chipsOverlayAbierto) + '" title="Preguntas rápidas predefinidas">☰</button>' +
-                  '<input id="inp-chat" type="text" maxlength="120" placeholder="Escribe un mensaje del chat…" autocomplete="off" required>' +
-                  '<button type="submit" class="ta-btn mini" style="border-radius:999px;">➤</button>' +
+                  '<div class="movil-input">' +
+                    '<button type="button" class="movil-icon-btn" id="btn-chips-overlay" aria-expanded="' + Boolean(ui.chipsOverlayAbierto) + '" title="Preguntas rápidas" aria-label="Preguntas rápidas"><span class="material-symbols-rounded">bolt</span></button>' +
+                    '<input id="inp-chat" type="text" maxlength="120" placeholder="Mensaje" autocomplete="off" required>' +
+                  '</div>' +
+                  '<button type="submit" class="movil-enviar" aria-label="Enviar"><span class="material-symbols-rounded">send</span></button>' +
                 '</form>' +
               '</div>' +
+              '<div class="movil-home" aria-hidden="true"></div>' +
             '</div></div>' +
           '</div>' +
         '</div>' +
@@ -3613,6 +3622,12 @@ var CLAUDE_LOGO_SVG =
     if (back) back.hidden = (vista === 'inbox');
     var tit = $('movil-titulo');
     if (tit) tit.textContent = vista === 'inbox' ? 'Chats' : (vista === 'grupo' ? 'Chat de clase' : 'Asistente IA');
+    var sub = $('movil-sub'), avt = $('movil-av');
+    if (sub) sub.textContent = vista === 'grupo' ? '24 participantes' : (vista === 'agente' ? 'en línea' : '');
+    if (avt) {
+      avt.hidden = vista === 'inbox';
+      if (avt.firstChild) avt.firstChild.textContent = vista === 'grupo' ? 'groups' : 'smart_toy';
+    }
     var msgs = $('movil-msgs');
     if (vista === 'agente' && msgs) msgs.scrollTop = msgs.scrollHeight;
   }
@@ -4096,7 +4111,7 @@ var CLAUDE_LOGO_SVG =
       if (m.rol === 'accion_correo') return '<div class="accion-card accion-correo"><b>✉️ Bandeja · Tu agente</b><span><strong>Para:</strong> ' + esc(m.destinatario) + '</span><span><strong>Asunto:</strong> ' + esc(m.asunto) + '</span><p>' + esc(m.vista) + '</p></div>';
       if (m.rol === 'accion_diploma') return '<div class="accion-card accion-diploma"><b>🎓 Diploma listo</b><a href="' + esc(m.url) + '" download="diploma-taller.html">Descargar diploma</a></div>';
       var q = m.rol === 'bot' ? '<span class="quien">Asistente clase</span>' : '';
-      var h = m.hora ? '<span class="hora">' + esc(m.hora) + '</span>' : '';
+      var h = m.hora ? '<span class="hora">' + esc(m.hora) + (m.rol === 'user' ? '<span class="material-symbols-rounded tick">done_all</span>' : '') + '</span>' : '';
       return '<div class="burbuja ' + esc(m.rol) + '">' + q + esc(m.texto) + h + '</div>';
     }).join('');
     box.classList.toggle('ocultar-pasos-flujo', !state.ui.pasosFlujoVisibles);
