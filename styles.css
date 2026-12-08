@@ -861,7 +861,14 @@ h3.sec { margin: 16px 0 0; font-size: 15px; font-weight: 900; color: var(--ink);
 }
 #canvas-nodos .nodo-body .rol, #protege-canvas-nodos .nodo-body .rol { display: none; }
 #canvas-nodos .nodo-body .res, #protege-canvas-nodos .nodo-body .res {
-  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  max-width: 92% !important;
 }
 .nodo-traza {
   position: absolute; top: calc(100% + 8px); left: 0; width: 100%; z-index: 6;
@@ -886,25 +893,25 @@ h3.sec { margin: 16px 0 0; font-size: 15px; font-weight: 900; color: var(--ink);
 .puerto::after { content: ""; position: absolute; inset: -12px; }
 .puerto.in { left: -17px; top: 50%; }
 .puerto.out { right: -11px; top: 50%; border-color: var(--accent); background: var(--accent-soft); }
-.puerto.out-true { right: -11px; top: 32%; border-color: var(--ok); background: var(--ok-soft); }
-.puerto.out-false { right: -11px; top: 72%; border-color: var(--rasp); background: var(--danger-soft); }
-.puerto.out-extra { right: -11px; border-color: var(--accent); background: var(--accent-soft); }
+
 .nodo.salidas-3 .puerto.out-true,
 .nodo.salidas-3 .puerto.out-false,
-.nodo.salidas-3 .puerto.out-extra { width: 22px; height: 22px; }
+.nodo.salidas-3 .puerto.out-extra { width: 24px; height: 24px; }
 .nodo.salidas-4 .puerto.out-true,
 .nodo.salidas-4 .puerto.out-false,
-.nodo.salidas-4 .puerto.out-extra { width: 18px; height: 18px; }
-.nodo.salidas-4 .puerto.out-false { right: -9px; }
+.nodo.salidas-4 .puerto.out-extra { width: 22px; height: 22px; }
+
 .puerto.conectando { background: var(--lime); transform: translateY(-50%) scale(1.25); }
 .puerto-tag {
   position: absolute; right: 14px; transform: translateY(-50%);
   font-size: 10px; font-weight: 900; padding: 1px 5px; border-radius: 6px; pointer-events: none;
   max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.puerto-tag.t-true { top: 32%; background: var(--ok-soft); color: var(--ok); }
-.puerto-tag.t-false { top: 72%; background: var(--danger-soft); color: var(--danger); }
-.puerto-tag:not(.t-true):not(.t-false) { background: var(--accent-soft); color: var(--accent-strong); }
+.puerto-tag, .puerto-tag.t-true, .puerto-tag.t-false { background: var(--accent-soft); color: var(--accent-strong); max-width: 56px; font-size: 11px; }
+
+/* Reservar a la derecha el hueco de las etiquetas en la caja Decisión */
+.nodo.t-condicion .nodo-body { padding-right: 66px; }
+.nodo.t-condicion .nodo-body .res { max-width: 100% !important; margin-left: 0; }
 
 .col-der { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .rol-card { background: var(--bg); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px; font-weight: 700; color: var(--ink); justify-content: space-between; display: flex; align-items: center; gap: 8px; }
@@ -1882,11 +1889,9 @@ body.pg-alumno:not(.ancho) main { max-width: 1400px; }
 .puerto.in::before { content: "▶"; }
 .puerto.out { right: -13px; border-radius: 50%; }
 .puerto.out::before { content: "▶"; color: var(--accent-strong); }
-.puerto.out-true { right: -13px; border-radius: 50%; }
-.puerto.out-true::before { content: "✔"; color: var(--ok); }
-.puerto.out-false { right: -11px; width: 22px; height: 22px; border-radius: 5px; transform: translateY(-50%) rotate(45deg); }
-.puerto.out-false::before { content: "✖"; color: var(--rasp); transform: translate(-50%, -50%) rotate(-45deg); }
-.puerto.out-false.conectando { transform: translateY(-50%) rotate(45deg) scale(1.25); }
+.puerto.out-true, .puerto.out-false, .puerto.out-extra { right: -13px; width: 26px; height: 26px; border-radius: 50%; transform: translateY(-50%); border-color: var(--accent); background: var(--accent-soft); }
+.puerto.out-true::before, .puerto.out-false::before, .puerto.out-extra::before { content: "▶"; color: var(--accent-strong); transform: translate(-50%, -50%); }
+.puerto.out-true.conectando, .puerto.out-false.conectando, .puerto.out-extra.conectando { transform: translateY(-50%) scale(1.25); background: var(--lime); }
 .puerto-tag { font-size: 12px; right: 18px; }
 
 /* ================= v3 · Flujo claro (fase 3: guía visual) ================= */
@@ -1932,6 +1937,11 @@ body.pg-alumno:not(.ancho) main { max-width: 1400px; }
 }
 .cable-activo .nodo.no-destino { opacity: .55; }
 .canvas-wires path.tmp.invalido { stroke: var(--danger); }
+
+/* Selección de cables */
+.canvas-wires path.hit { stroke: transparent; stroke-width: 16; fill: none; pointer-events: stroke; cursor: pointer; }
+.canvas-wires path.cable-sel { stroke: var(--danger); stroke-width: 6; stroke-dasharray: 10 6; }
+#btn-borrar-cable:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
 
 .canvas-wires path.resalta { stroke-width: 5; }
 .hay-resalte .canvas-wires path:not(.resalta) { opacity: .25; }

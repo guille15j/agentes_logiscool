@@ -792,6 +792,14 @@ var CLAUDE_LOGO_SVG =
     $('pop-cerrar').addEventListener('click', cerrarBombilla);
   }
 
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Delete' && ev.key !== 'Backspace') return;
+    var t = ev.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+    if (!cableSel) return;
+    ev.preventDefault();
+    borrarCableSeleccionado();
+  });
   function cerrarInfoPopovers() {
     document.querySelectorAll('.info-popover:not([hidden])').forEach(function (p) {
       p.hidden = true;
@@ -3002,6 +3010,7 @@ var CLAUDE_LOGO_SVG =
             '<button type="button" class="canvas-ctrl-btn" id="btn-centrar-canvas" title="Centrar el flujo" aria-label="Centrar el flujo">⌗</button>' +
             '<button type="button" class="canvas-ctrl-btn" id="btn-ordenar-flujo" title="Ordenar el flujo" aria-label="Ordenar el flujo">✨</button>' +
             '<button type="button" class="canvas-ctrl-btn" id="btn-borrar-caja" title="Borrar caja" aria-label="Borrar caja">🗑️</button>' +
+            '<button type="button" class="canvas-ctrl-btn" id="btn-borrar-cable" title="Borrar cable seleccionado" aria-label="Borrar cable seleccionado" disabled>✂️</button>' +
           '</div>' +
         '</div>' +
 
@@ -3075,6 +3084,45 @@ var CLAUDE_LOGO_SVG =
 
   var ordenMapa = new Map();
   var hoverId = null, resalteSel = null;
+  var cableSel = null;
+
+  function claveCable(c) { return c.de + '|' + (c.rama || 'default'); }
+
+  function seleccionarCable(clave) {
+    cableSel = clave;
+    var btn = $('btn-borrar-cable');
+    if (btn) btn.disabled = !clave;
+    document.querySelectorAll('#canvas-wires path[data-clave]').forEach(function (p) {
+      if (p.classList.contains('hit')) return;
+      p.classList.toggle('cable-sel', !!clave && p.dataset.clave === clave);
+    });
+  }
+
+  function borrarCableSeleccionado() {
+    if (!cableSel) { mostrarBrindis('Selecciona un cable'); return; }
+    var g = state.grafo;
+    var antes = g.conexiones.length;
+    var origenes = [];
+    g.conexiones = g.conexiones.filter(function (c) {
+      if (claveCable(c) !== cableSel) return true;
+      origenes.push(c.de);
+      return false;
+    });
+    cableSel = null;
+    if (g.conexiones.length === antes) return;
+    origenes.forEach(function (id) {
+      var n = nodoDe(g, id);
+      if (n && n.tipo === 'disparador') limpiarTimersDespertador(id);
+    });
+    pintarNodosYHilos(g);
+    pintarInspector(g);
+    reconciliarDespertadores();
+    comprobarRetosEtapa();
+    sincronizar();
+    var btn = $('btn-borrar-cable');
+    if (btn) btn.disabled = true;
+    mostrarBrindis('Cable borrado');
+  }
 
   function motivoInvalido(origenId, destId) {
     var g = state.grafo;
@@ -3328,7 +3376,10 @@ var CLAUDE_LOGO_SVG =
         var salida = salidasDeNodo(n1).filter(function (s) { return s.rama === rama; })[0];
         if (salida) tag = '<text x="' + Math.round((p1.x + n2.x) / 2) + '" y="' + Math.round((p1.y + y2) / 2 - 7) + '" text-anchor="middle">' + esc(salida.etiqueta) + '</text>';
       }
-      html += '<path d="' + trazoCurva(p1.x, p1.y, n2.x - FLECHA_FIN, y2) + '" class="' + cls + '" data-de="' + esc(c.de) + '" data-para="' + esc(c.para) + '" marker-end="url(#c-fl-' + flechaDe(cls) + ')"></path>' + tag;
+      var claveC = claveCable(c);
+      var dCurva = trazoCurva(p1.x, p1.y, n2.x - FLECHA_FIN, y2);
+      html += '<path d="' + dCurva + '" class="' + cls + (cableSel === claveC ? ' cable-sel' : '') + '" data-de="' + esc(c.de) + '" data-para="' + esc(c.para) + '" data-clave="' + esc(claveC) + '" marker-end="url(#c-fl-' + flechaDe(cls) + ')"></path>' +
+        '<path d="' + dCurva + '" class="hit" data-clave="' + esc(claveC) + '"></path>' + tag;
     });
     if (cable && cable.movido) {
       var o = nodoDe(grafo, cable.nid);
@@ -3482,6 +3533,7 @@ var CLAUDE_LOGO_SVG =
 
   function seleccionarNodo(id, abrirCaja) {
     flushInspector();
+    if (cableSel) seleccionarCable(null);
     nodoSeleccionadoId = id;
     resalteSel = id;
     document.querySelectorAll('.nodo').forEach(function (x) { x.classList.toggle('sel', x.dataset.id === id); });
@@ -3682,6 +3734,13 @@ var CLAUDE_LOGO_SVG =
       if (!nodoSeleccionadoId) { mostrarBrindis('Selecciona una caja'); return; }
       borrarNodo(nodoSeleccionadoId);
     });
+    $('btn-borrar-cable').addEventListener('click', borrarCableSeleccionado);
+    $('canvas-wires').addEventListener('pointerdown', function (ev) {
+      var hit = ev.target.closest ? ev.target.closest('path.hit') : null;
+      if (!hit) return;
+      ev.stopPropagation();
+      seleccionarCable(hit.dataset.clave);
+    });
 
     $('btn-chips-overlay').addEventListener('click', function () { alternarChipsOverlay(); });
     $('btn-cerrar-chips').addEventListener('click', function () { alternarChipsOverlay(false); });
@@ -3739,7 +3798,8 @@ var CLAUDE_LOGO_SVG =
       }
     });
     $('canvas-wrap').addEventListener('pointerdown', function (ev) {
-      if (!ev.target.closest('.nodo,.canvas-controles')) {
+      if (!ev.target.closest('.nodo,.canvas-controles,path.hit')) {
+        if (cableSel) seleccionarCable(null);
         resalteSel = null;
         if (puertoOrigen) { puertoOrigen = null; pintarNodosYHilos(state.grafo); } else aplicarResalte();
       }
