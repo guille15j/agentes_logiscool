@@ -329,9 +329,9 @@ body.pg-profesor .ta-btn.mini { padding: 6px 11px; font-size: 12.5px; border-rad
 .info-btn:hover, .info-btn:focus-visible { border-color: var(--accent); color: var(--accent-strong); }
 .info-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .info-popover {
-  position: absolute; 
-  top: calc(100% + 6px); 
-  right: 0; 
+  position: fixed;
+  top: 0;
+  left: 0;
   z-index: 260 !important;
   display: block; width: min(230px, 68vw); padding: 9px 11px;
   border: 1px solid var(--line); border-radius: 11px; background: var(--surface);
@@ -695,10 +695,7 @@ h3.sec { margin: 16px 0 0; font-size: 15px; font-weight: 900; color: var(--ink);
 }
 
 #inspector-caja .info-popover{
-  right: 10px;
-  top: 30px;
-  max-width: 60%;
-  min-width: 190PX;
+  min-width: 190px;
 }
 
 .info-popover {

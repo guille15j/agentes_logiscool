@@ -792,8 +792,18 @@ var CLAUDE_LOGO_SVG =
     $('pop-cerrar').addEventListener('click', cerrarBombilla);
   }
 
+  function cerrarInfoPopovers() {
+    document.querySelectorAll('.info-popover:not([hidden])').forEach(function (p) {
+      p.hidden = true;
+      var b = document.querySelector('[aria-controls="' + p.id + '"]');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    });
+  }
+  window.addEventListener('scroll', cerrarInfoPopovers, true);
+  window.addEventListener('resize', cerrarInfoPopovers);
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
+      cerrarInfoPopovers();
       cerrarBombilla();
       if (state.ui.retoAbierto) alternarRetoAside(false);
       if (state.ui.chipsOverlayAbierto) alternarChipsOverlay(false);
@@ -4603,8 +4613,25 @@ var CLAUDE_LOGO_SVG =
       if (!boton) return;
       var info = $(boton.getAttribute('aria-controls'));
       if (!info) return;
+      document.querySelectorAll('.info-popover:not([hidden])').forEach(function (otro) {
+        if (otro !== info) {
+          otro.hidden = true;
+          var otroBtn = document.querySelector('[aria-controls="' + otro.id + '"]');
+          if (otroBtn) otroBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
       info.hidden = !info.hidden;
       boton.setAttribute('aria-expanded', String(!info.hidden));
+      if (!info.hidden) {
+        var rb = boton.getBoundingClientRect();
+        var ancho = info.offsetWidth || 230;
+        var alto = info.offsetHeight || 80;
+        var left = Math.min(window.innerWidth - ancho - 8, Math.max(8, rb.right - ancho));
+        var top = rb.bottom + 6;
+        if (top + alto > window.innerHeight - 8) top = Math.max(8, rb.top - alto - 6);
+        info.style.left = left + 'px';
+        info.style.top = top + 'px';
+      }
     });
     if (window.TallerEmulacion && typeof window.TallerEmulacion.cargarChat === 'function') {
       window.TallerEmulacion.cargarChat();
