@@ -92,6 +92,7 @@
   var toastTimer = null;
   var bancoExtra = { mision: null, encuestas: [], reglas: [] };
   var guionEtapas = {};
+  var cambioPendiente = null;
   var ultimoHtmlPanelEtapa = null;
   var guardandoAjustesSesion = false;
   var errorChecklistMostrado = false;
@@ -124,6 +125,7 @@
     var ahora = Date.now();
     state.etapaIdx = idx;
     state.etapaInicioTs = ahora;
+    cambioPendiente = { etapaIdx: idx, ts: ahora, hasta: ahora + 15000 };
     state.corregidas = false;
     state.lienzoAbierto = false;
     state.ataquesDetallesAbiertos = {};
@@ -195,22 +197,32 @@
 
   function aplicarEstadoProfesor(d) {
     if (d.sesion) {
-      var cambioEtapaBackend = (typeof d.sesion.etapaIdx === 'number' && d.sesion.etapaIdx !== state.etapaIdx);
-      if (typeof d.sesion.etapaIdx === 'number') state.etapaIdx = d.sesion.etapaIdx;
-      if (typeof d.sesion.etapaInicioTs === 'number') {
-        state.etapaInicioTs = d.sesion.etapaInicioTs;
-      } else if (cambioEtapaBackend || !state.etapaInicioTs) {
-        state.etapaInicioTs = Date.now();
+      var obsoleto = false;
+      if (cambioPendiente) {
+        var tsSrv = Number(d.sesion.etapaInicioTs) || 0;
+        if (Date.now() > cambioPendiente.hasta) cambioPendiente = null;
+        else if (d.sesion.etapaIdx === cambioPendiente.etapaIdx && tsSrv >= cambioPendiente.ts) cambioPendiente = null;
+        else if (tsSrv < cambioPendiente.ts) obsoleto = true;
+        else cambioPendiente = null;
+      }
+      var cambioEtapaBackend = !obsoleto && (typeof d.sesion.etapaIdx === 'number' && d.sesion.etapaIdx !== state.etapaIdx);
+      if (!obsoleto) {
+        if (typeof d.sesion.etapaIdx === 'number') state.etapaIdx = d.sesion.etapaIdx;
+        if (typeof d.sesion.etapaInicioTs === 'number') {
+          state.etapaInicioTs = d.sesion.etapaInicioTs;
+        } else if (cambioEtapaBackend || !state.etapaInicioTs) {
+          state.etapaInicioTs = Date.now();
+        }
       }
       var btnSigA = $('btn-siguiente-etapa');
       if (btnSigA) btnSigA.disabled = (state.etapaIdx >= state.etapas.length - 1);
       if (d.sesion.estado) state.estado = d.sesion.estado;
-      if (d.sesion.ataque !== undefined) state.ataque = d.sesion.ataque;
+      if (!obsoleto && d.sesion.ataque !== undefined) state.ataque = d.sesion.ataque;
       if (d.sesion.destacadoId !== undefined) state.destacadoId = d.sesion.destacadoId;
-      if (typeof d.sesion.corregidas === 'boolean') state.corregidas = d.sesion.corregidas;
+      if (!obsoleto && typeof d.sesion.corregidas === 'boolean') state.corregidas = d.sesion.corregidas;
       if (typeof d.sesion.despertadorHabilitado === 'boolean') state.despertadorHabilitado = d.sesion.despertadorHabilitado;
       if (typeof d.sesion.accionHabilitada === 'boolean') state.accionHabilitada = d.sesion.accionHabilitada;
-      if (typeof d.sesion.lienzoAbierto === 'boolean') state.lienzoAbierto = d.sesion.lienzoAbierto;
+      if (!obsoleto && typeof d.sesion.lienzoAbierto === 'boolean') state.lienzoAbierto = d.sesion.lienzoAbierto;
       var ajustesSesion = d.sesion.ajustes || {};
       state.ajustes = {
         correoReal: ajustesSesion.correoReal === true,
@@ -705,6 +717,7 @@
     if (!confirm('¿Reiniciar etapa, ataque activo y destacado de la sesión ' + state.codigo + '?')) return;
     state.etapaIdx = 0;
     state.etapaInicioTs = Date.now();
+    cambioPendiente = { etapaIdx: 0, ts: state.etapaInicioTs, hasta: state.etapaInicioTs + 15000 };
     state.estado = 'abierta';
     state.ataque = null;
     state.destacadoId = '';
