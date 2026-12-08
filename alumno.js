@@ -1383,7 +1383,7 @@ var CLAUDE_LOGO_SVG =
     if (completadosEnEtapa.length) {
       html += '<details class="retos-completados"><summary>✅ Completados · ' + completadosEnEtapa.length + '</summary><div class="retos-completados-items">' +
         completadosEnEtapa.map(function (r) {
-          return '<span class="chk-hecho">✅ ' + esc(r.titulo) +
+          return '<span class="chk-hecho"><span class="chk-tit">✅ ' + esc(r.titulo) + '</span>' +
             htmlBotonInfo('completado-' + r.id, textoDetalleReto(r)) + '</span>';
         }).join('') +
       '</div></details>';
@@ -1831,7 +1831,6 @@ var CLAUDE_LOGO_SVG =
               }).join('') +
             '</span>' +
           '</label>' +
-          '<div class="aviso">💡 Usa un alias inventado, nunca datos personales. El ritmo lo marca tu formador.</div>' +
           '<div class="err" id="err-entrar">' + esc(errorMsg || '') + '</div>' +
           '<button class="ta-btn" type="submit">Entrar al taller</button>' +
         '</form>' +
