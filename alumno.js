@@ -1779,12 +1779,17 @@ var CLAUDE_LOGO_SVG =
 
     var vis = etapasLista();
     var idx = state.etapaIdx;
-    var segs = vis.map(function (e, i) {
-      var cls = i < idx ? 'hecho' : (i === idx ? 'on' : '');
-      return '<i class="' + cls + '"></i>';
-    }).join('');
-    var pos = Math.max(1, Math.min(vis.length, idx + 1));
-    camino.innerHTML = '<div class="txt">Etapa <b>' + pos + '</b> de ' + vis.length + '</div><div class="seg">' + segs + '</div>';
+    var saltoEtapa4 = idx >= 4 && !state.retosCompletados['ci-prin'] &&
+      !(state.ataquesEstado && Object.keys(state.ataquesEstado).length > 0);
+    var totalPasos = saltoEtapa4 ? Math.max(1, vis.length - 1) : vis.length;
+    var idxAjustado = saltoEtapa4 ? (idx - 1) : idx;
+    var segs = [];
+    for (var i = 0; i < totalPasos; i++) {
+      var cls = i < idxAjustado ? 'hecho' : (i === idxAjustado ? 'on' : '');
+      segs.push('<i class="' + cls + '"></i>');
+    }
+    var pos = Math.max(1, Math.min(totalPasos, idxAjustado + 1));
+    camino.innerHTML = '<div class="txt">Etapa <b>' + pos + '</b> de ' + totalPasos + '</div><div class="seg">' + segs.join('') + '</div>';
   }
 
   function renderEntrada(errorMsg) {

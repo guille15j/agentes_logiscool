@@ -535,7 +535,8 @@
 
     $('etapas-barra').innerHTML = state.etapas.map(function (et, idx) {
       var act = idx === state.etapaIdx;
-      return '<button type="button" class="etapa-btn ' + (act ? 'activa' : '') + '" data-etapa-idx="' + idx + '">' +
+      var esExtra = (et.id === 'protege' || idx === 3);
+      return '<button type="button" class="etapa-btn' + (act ? ' activa' : '') + (esExtra ? ' etapa-extra-docente' : '') + '" data-etapa-idx="' + idx + '"' + (esExtra ? ' title="Etapa opcional (solo visible como extra para el formador)"' : '') + '>' +
         '<span class="num">ETAPA ' + (idx + 1) + ' DE ' + state.etapas.length + '</span>' +
         '<span class="tit">' + esc(et.titulo) + '</span>' +
         '<span class="min">⏱ ' + esc(et.minutos || 3) + ' min</span>' +
@@ -692,8 +693,84 @@
     await cambiarEtapaA(Number(btn.dataset.etapaIdx));
   });
 
+  var modalDecisionTimer = null;
+  var modalDecisionInterval = null;
+
+  function cerrarModalDecisionEtapa() {
+    clearTimeout(modalDecisionTimer);
+    clearInterval(modalDecisionInterval);
+    modalDecisionTimer = null;
+    modalDecisionInterval = null;
+    var el = $('modal-decision-etapa4');
+    if (el) el.remove();
+  }
+
+  function abrirModalDecisionEtapa4() {
+    cerrarModalDecisionEtapa();
+    var segundos = 20;
+    var et4 = state.etapas[3] || { titulo: 'Mínimo privilegio y ataques' };
+    var et5 = state.etapas[4] || { titulo: 'Cierre y podio' };
+
+    var backdrop = document.createElement('div');
+    backdrop.id = 'modal-decision-etapa4';
+    backdrop.className = 'modal-backdrop modal-decision-backdrop';
+    backdrop.innerHTML =
+      '<div class="modal-card modal-decision-card" role="dialog" aria-modal="true" aria-labelledby="tit-decision-et4">' +
+        '<div class="modal-decision-cab">' +
+          '<span class="badge-docente-extra">Actividad opcional del formador</span>' +
+          '<button type="button" class="ta-btn sec mini" id="btn-cerrar-decision-et4" aria-label="Cancelar">✕</button>' +
+        '</div>' +
+        '<h3 id="tit-decision-et4">¿Cómo quieres continuar la sesión?</h3>' +
+        '<p class="modal-decision-desc">La <b>Etapa 4</b> es una actividad extra de seguridad. Si no eliges ninguna opción, se pasará automáticamente a la <b>Etapa 5 (Cierre)</b> en <strong id="cuenta-decision-et4">' + segundos + 's</strong>.</p>' +
+        '<div class="modal-decision-opciones">' +
+          '<button type="button" class="ta-btn sec modal-opcion-btn opcion-extra" id="btn-ir-etapa-4">' +
+            '<span class="op-et">ETAPA 4 · EXTRA</span>' +
+            '<b>' + esc(et4.titulo) + '</b>' +
+            '<small>Realizar la actividad práctica de defensa y ataques</small>' +
+          '</button>' +
+          '<button type="button" class="ta-btn modal-opcion-btn opcion-cierre" id="btn-ir-etapa-5">' +
+            '<span class="op-et">ETAPA 5 · CIERRE</span>' +
+            '<b>' + esc(et5.titulo) + '</b>' +
+            '<small>Saltar la Etapa 4 e ir directamente al cierre</small>' +
+          '</button>' +
+        '</div>' +
+        '<div class="modal-decision-barra"><div id="barra-decision-et4" style="width:100%"></div></div>' +
+      '</div>';
+
+    document.body.appendChild(backdrop);
+
+    $('btn-cerrar-decision-et4').addEventListener('click', cerrarModalDecisionEtapa);
+    $('btn-ir-etapa-4').addEventListener('click', async function () {
+      cerrarModalDecisionEtapa();
+      await cambiarEtapaA(3);
+    });
+    $('btn-ir-etapa-5').addEventListener('click', async function () {
+      cerrarModalDecisionEtapa();
+      await cambiarEtapaA(4);
+    });
+
+    modalDecisionInterval = setInterval(function () {
+      segundos--;
+      var lbl = $('cuenta-decision-et4');
+      var barra = $('barra-decision-et4');
+      if (lbl) lbl.textContent = Math.max(0, segundos) + 's';
+      if (barra) barra.style.width = Math.max(0, (segundos / 20) * 100) + '%';
+    }, 1000);
+
+    modalDecisionTimer = setTimeout(async function () {
+      cerrarModalDecisionEtapa();
+      if (state.etapaIdx === 2) {
+        await cambiarEtapaA(4);
+      }
+    }, 20000);
+  }
+
   var btnSig = $('btn-siguiente-etapa');
   if (btnSig) btnSig.addEventListener('click', async function () {
+    if (state.etapaIdx === 2 && state.etapas.length >= 5) {
+      abrirModalDecisionEtapa4();
+      return;
+    }
     var next = Math.min(state.etapas.length - 1, state.etapaIdx + 1);
     if (next === state.etapaIdx) { mostrarToast('Ya estás en la última etapa'); return; }
     await cambiarEtapaA(next);
