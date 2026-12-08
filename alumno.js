@@ -3005,12 +3005,11 @@ var CLAUDE_LOGO_SVG =
           '</div>' +
         '</div>' +
           '<div class="canvas-controles" role="group" aria-label="Controles del lienzo">' +
-            '<button type="button" class="canvas-ctrl-btn" id="btn-zoom-out" title="Alejar" aria-label="Alejar">−</button>' +
-            '<button type="button" class="canvas-ctrl-btn" id="btn-zoom-in" title="Acercar" aria-label="Acercar">+</button>' +
-            '<button type="button" class="canvas-ctrl-btn" id="btn-centrar-canvas" title="Centrar el flujo" aria-label="Centrar el flujo">⌗</button>' +
-            '<button type="button" class="canvas-ctrl-btn" id="btn-ordenar-flujo" title="Ordenar el flujo" aria-label="Ordenar el flujo">✨</button>' +
-            '<button type="button" class="canvas-ctrl-btn" id="btn-borrar-caja" title="Borrar caja" aria-label="Borrar caja">🗑️</button>' +
-            '<button type="button" class="canvas-ctrl-btn" id="btn-borrar-cable" title="Borrar cable seleccionado" aria-label="Borrar cable seleccionado" disabled>✂️</button>' +
+            '<button type="button" class="canvas-ctrl-btn" id="btn-zoom-out" title="Alejar" aria-label="Alejar"><span class="material-symbols-rounded">remove</span></button>' +
+            '<button type="button" class="canvas-ctrl-btn" id="btn-zoom-in" title="Acercar" aria-label="Acercar"><span class="material-symbols-rounded">add</span></button>' +
+            '<button type="button" class="canvas-ctrl-btn" id="btn-centrar-canvas" title="Centrar el flujo" aria-label="Centrar el flujo"><span class="material-symbols-rounded">center_focus_strong</span></button>' +
+            '<button type="button" class="canvas-ctrl-btn" id="btn-ordenar-flujo" title="Ordenar el flujo" aria-label="Ordenar el flujo"><span class="material-symbols-rounded">auto_fix_high</span></button>' +
+            '<button type="button" class="canvas-ctrl-btn" id="btn-borrar-caja" title="Borrar la selección (caja o cable)" aria-label="Borrar la selección"><span class="material-symbols-rounded">delete</span></button>' +
           '</div>' +
         '</div>' +
 
@@ -3090,8 +3089,6 @@ var CLAUDE_LOGO_SVG =
 
   function seleccionarCable(clave) {
     cableSel = clave;
-    var btn = $('btn-borrar-cable');
-    if (btn) btn.disabled = !clave;
     document.querySelectorAll('#canvas-wires path[data-clave]').forEach(function (p) {
       if (p.classList.contains('hit')) return;
       p.classList.toggle('cable-sel', !!clave && p.dataset.clave === clave);
@@ -3119,8 +3116,6 @@ var CLAUDE_LOGO_SVG =
     reconciliarDespertadores();
     comprobarRetosEtapa();
     sincronizar();
-    var btn = $('btn-borrar-cable');
-    if (btn) btn.disabled = true;
     mostrarBrindis('Cable borrado');
   }
 
@@ -3731,15 +3726,16 @@ var CLAUDE_LOGO_SVG =
       if (nuevo !== hoverId) { hoverId = nuevo; aplicarResalte(); }
     });
     $('btn-borrar-caja').addEventListener('click', function () {
-      if (!nodoSeleccionadoId) { mostrarBrindis('Selecciona una caja'); return; }
+      if (cableSel) { borrarCableSeleccionado(); return; }
+      if (!nodoSeleccionadoId) { mostrarBrindis('Selecciona una caja o un cable'); return; }
       borrarNodo(nodoSeleccionadoId);
     });
-    $('btn-borrar-cable').addEventListener('click', borrarCableSeleccionado);
     $('canvas-wires').addEventListener('pointerdown', function (ev) {
       var hit = ev.target.closest ? ev.target.closest('path.hit') : null;
       if (!hit) return;
       ev.stopPropagation();
       seleccionarCable(hit.dataset.clave);
+      document.querySelectorAll('#canvas-nodos .nodo.sel').forEach(function (x) { x.classList.remove('sel'); });
     });
 
     $('btn-chips-overlay').addEventListener('click', function () { alternarChipsOverlay(); });

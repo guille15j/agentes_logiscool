@@ -1941,7 +1941,7 @@ body.pg-alumno:not(.ancho) main { max-width: 1400px; }
 /* Selección de cables */
 .canvas-wires path.hit { stroke: transparent; stroke-width: 16; fill: none; pointer-events: stroke; cursor: pointer; }
 .canvas-wires path.cable-sel { stroke: var(--danger); stroke-width: 6; stroke-dasharray: 10 6; }
-#btn-borrar-cable:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.canvas-ctrl-btn .material-symbols-rounded { font-size: 20px; width: 1em; height: 1em; overflow: hidden; line-height: 1; }
 
 .canvas-wires path.resalta { stroke-width: 5; }
 .hay-resalte .canvas-wires path:not(.resalta) { opacity: .25; }
