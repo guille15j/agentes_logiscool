@@ -3522,8 +3522,8 @@ var CLAUDE_LOGO_SVG =
     var g = state.grafo;
     var objetivo = nodoDe(g, id);
     if (!objetivo) return;
-    if (objetivo.tipo === 'entrada') {
-      mostrarBrindis('No puedes borrar Entrada');
+    if (objetivo.tipo === 'entrada' && nodosDeTipo(g, 'entrada').length <= 1) {
+      mostrarBrindis('Debe quedar al menos una caja de Entrada');
       return;
     }
     limpiarTimersDespertador(id);
