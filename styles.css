@@ -2146,7 +2146,7 @@ body.pg-alumno .canvas-ctrl-btn {
 
 /* ================= v5 · Móvil realista ================= */
 .movil .material-symbols-rounded { font-size: 20px; width: 1em; height: 1em; overflow: hidden; line-height: 1; flex: none; user-select: none; }
-.movil { border: 8px solid #101A23; border-radius: 38px; background: #101A23; box-shadow: 0 10px 28px rgba(0, 38, 62, .28); }
+.movil { border: 8px solid #101A23; border-radius: 38px; background: #E9EFF4; box-shadow: 0 10px 28px rgba(0, 38, 62, .28); }
 
 /* Barra de estado */
 .movil-status { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 16px; background: var(--ink); color: #FFF; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -2192,6 +2192,8 @@ body.pg-alumno .canvas-ctrl-btn {
 
 /* Barra de escritura */
 .movil-form { align-items: center; gap: 8px; padding: 8px 10px 6px; background: #E9EFF4; border-top: 0; }
+.movil-vista[data-vista="agente"] { background: #E9EFF4; }
+#aviso-cooldown-envio { margin: 0; padding: 6px 12px; background: #E9EFF4; color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; }
 .movil-input { display: flex; align-items: center; flex: 1; min-width: 0; gap: 4px; padding: 2px 8px 2px 4px; border-radius: 999px; background: #FFF; box-shadow: 0 1px 1px rgba(0, 0, 0, .1); }
 .movil-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 8px 6px; font-size: 14px; border-radius: 0; }
 .movil-icon-btn { display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
@@ -2204,5 +2206,22 @@ body.pg-alumno .canvas-ctrl-btn {
 .chips-overlay { bottom: 60px; border: 0; border-radius: 18px; }
 
 /* Indicador de inicio */
-.movil-home { flex: none; display: grid; place-items: center; height: 18px; background: #E9EFF4; }
+.movil-home { flex: none; display: grid; place-items: center; height: 18px; background: #E9EFF4; border-radius: 0 0 28px 28px; }
 .movil-home::after { content: ""; width: 92px; height: 4px; border-radius: 4px; background: #101A23; opacity: .75; }
+
+/* Sin barras de desplazamiento visibles (el scroll sigue funcionando) */
+.movil .movil-msgs,
+.movil .movil-inbox,
+.movil .chips-overlay,
+.movil .movil-vista {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.movil .movil-msgs::-webkit-scrollbar,
+.movil .movil-inbox::-webkit-scrollbar,
+.movil .chips-overlay::-webkit-scrollbar,
+.movil .movil-vista::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
